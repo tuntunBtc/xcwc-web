@@ -21,9 +21,12 @@ function harness(routes) {
     let definition;
     let snapshot = owner('account-one');
     let watch;
+    const local = new Map();
     const wx = {
         getWindowInfo: () => ({ windowWidth: 375, statusBarHeight: 42 }),
         getMenuButtonBoundingClientRect: () => ({ left: 280, top: 45, height: 32 }),
+        getStorageSync: key => local.get(key),
+        setStorageSync: (key, value) => local.set(key, value),
     };
     const store = {
         snapshot: () => ({ data: { snapshot } }),
@@ -32,7 +35,8 @@ function harness(routes) {
     };
     vm.runInNewContext(source, {
         Page: value => { definition = value; },
-        require: name => name === './diary-data' ? diaryAccount : store,
+        require: name => name === './diary-data' ? diaryAccount :
+            name === './notebook' ? require(path.join(directory, 'notebook.js')) : store,
         Date: class extends Date { static now() { return now; } },
         setTimeout: () => 1,
         clearTimeout() {},
@@ -46,7 +50,7 @@ function harness(routes) {
     page.onLoad();
     page.onShow();
     return {
-        page,
+        page, local,
         switchAccount(id) { snapshot = owner(id); watch(); },
     };
 }
@@ -153,5 +157,57 @@ test('试读桂花鸟样稿只展开图文，不调用按日生成或替换该�
     assert.equal(page.data.aiText, '');
     page.toggleAiSample();
     assert.equal(page.data.showAiSample, false);
+    page.onHide();
+});
+
+test('原生整屏双向换面只切一次，主人日记与预写纸条本机按账号、宠物、日期保存', async () => {
+    const { page, local, switchAccount } = harness({
+        diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()),
+        diaryDay: async () => ({ error: 'DIARY_NOT_FOUND' }),
+    });
+    await settle();
+    assert.equal(page.data.calendarOpen, false);
+    page.flipNotebook(); page.flipNotebook();
+    assert.equal(page.data.folioTurn, 'out-owner');
+    await new Promise(resolve => setTimeout(resolve, 340));
+    assert.equal(page.data.ownerFace, true); assert.equal(page.data.folioTurn, 'in-owner');
+    await new Promise(resolve => setTimeout(resolve, 340));
+    assert.equal(page.data.folioTurn, ''); assert.equal(page.data.selected, today);
+    page.editPaper(); page.onPaperInput({ detail: { value: '今天听见了窗外的雨。' } }); page.savePaper();
+    const key = 'xcwh.owner-diary.v1:' + JSON.stringify(['account-one', pet.petId, today]);
+    const saved = local.get(key);
+    assert.equal(saved.text, '今天听见了窗外的雨。'); assert.match(saved.note, /窗外/);
+    page.openPaperNote(); assert.equal(page.data.paperPanel, 'read'); assert.equal(page.data.ownerMessage, saved.note);
+    page.closePaperPanel(); page.editPaper(); page.onPaperInput({ detail: { value: '取消这次修改' } }); page.cancelPaper();
+    assert.equal(page.data.ownerText, saved.text);
+    page.chooseDay('2026-11-26'); await settle(); assert.equal(page.data.ownerText, '');
+    page.chooseDay(today); await settle(); assert.equal(page.data.ownerText, saved.text);
+    switchAccount('other'); await settle(); assert.equal(page.data.ownerText, ''); assert.equal(page.data.ownerMessage, '');
+    switchAccount('account-one'); await settle(); assert.equal(page.data.ownerText, saved.text);
+    page.flipNotebook(); assert.equal(page.data.folioTurn, 'out-bird'); page.onHide();
+    assert.equal(page.data.ownerFace, false); assert.equal(page.data.folioTurn, '');
+    assert.equal(local.size, 1);
+});
+
+test('信纸上划翻前一天，下划回来，当日回弹；日历返回保留当前日期及已加载正文', async () => {
+    const { page } = harness({
+        diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()),
+        diaryDay: async () => ({ error: 'DIARY_NOT_FOUND' }),
+    });
+    await settle();
+    const touch = y => ({ clientX: 100, clientY: y });
+    async function swipe(start, end) {
+        page.paperStart({ touches: [touch(start)] });
+        page.paperMove({ touches: [touch(end)] });
+        assert.ok(page.data.paperFold);
+        page.paperEnd({ changedTouches: [touch(end)] });
+        await new Promise(resolve => setTimeout(resolve, 192));
+    }
+    await swipe(100, 300); assert.equal(page.data.selected, today);
+    await swipe(330, 80); assert.equal(page.data.selected, '2026-11-26');
+    page.openCalendar(); assert.equal(page.data.calendarOpen, true);
+    page.goBack(); assert.equal(page.data.calendarOpen, false); assert.equal(page.data.selected, '2026-11-26');
+    await swipe(80, 330); assert.equal(page.data.selected, today); assert.equal(page.data.record.title, '今天的小鸟');
+    page.openPaperNote(); assert.equal(page.data.paperPanel, 'compose'); page.goBack(); assert.equal(page.data.paperPanel, '');
     page.onHide();
 });

@@ -6,6 +6,7 @@ const config = require('../../utils/config');
 const tabBar = require('../../utils/tab-bar');
 const rules = require('../../utils/nest-rules');
 const nestLayout = require('../../utils/nest-layout');
+const nestShop = require('./nest-shop');
 const mediaBase = require('../../utils/corgi-media-base');
 const nestInteractions = require('../../utils/nest-interactions');
 const nestFoot = require('../../utils/nest-foot');
@@ -88,6 +89,7 @@ const CORGI_JOBS = [
 });
 
 Page(cloudUI.page({
+    ...nestShop,
     data: {
         corgiCategory: 'actions',
         corgiActions: CORGI_ACTIONS,
@@ -652,6 +654,7 @@ Page(cloudUI.page({
     },
 
     onHide() {
+        this.finishNestShop();
         this.stopCorgiScene();
         this.birdGesture = null;
         this.stopDiaryVideo();
@@ -666,6 +669,7 @@ Page(cloudUI.page({
     },
 
     onUnload() {
+        this.finishNestShop();
         this.stopCorgiScene();
         this.stopDiaryVideo();
         this.nestUnloaded = true;
@@ -1234,6 +1238,7 @@ Page(cloudUI.page({
 
     // ---------- 面板 ----------
     openSheet(sheet) {
+        if (sheet.type !== 'nestShop') this.finishNestShop();
         this.setData({ sheet: sheet, motionPaused: true });
         this.recalcSheetMask(sheet);
         // 面板打开时暂停待机动画与音效（框架层 tabBar 在下，面板在上，动画不应穿透遮罩）。
@@ -1242,6 +1247,7 @@ Page(cloudUI.page({
     },
 
     dismissSheet(extra = {}) {
+        this.finishNestShop();
         const hadSheet = !!this.data.sheet || !!this.corgiPausedBySheet;
         this.setData({ sheet: null, motionPaused: false, ...extra }, () => {
             if (hadSheet && this.cloudVisible && !this.data.sheet && this.data.corgiClips.length) {

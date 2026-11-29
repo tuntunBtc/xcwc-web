@@ -178,9 +178,10 @@ function createCandidate(output, args) {
 
     const ossManifestPath = process.env.XCWH_MINI_MEDIA_MANIFEST;
     const ossMedia = ossManifestPath ? JSON.parse(read(ossManifestPath)) : {};
-    // The independent test build ships these seven images in the diary subpackage.
-    const localDiaryArt = name => config.DEVICE_SANDBOX_TEST === true &&
-        /^pages\/diary\/assets\/(?:ai-lakeside-sample\.jpg|calendar-mood-(?:calm|content|curious|empty|happy|proud)\.png)$/.test(name);
+    // The independent test build includes the notebook controls and its offline diary sample.
+    const notebookArt = /^pages\/diary\/assets\/notebook-(?:bird-tab|bird-note|flower|folio|postcard|owner-pen|grain)\.png$/;
+    const sampleArt = /^pages\/diary\/assets\/(?:ai-lakeside-sample\.jpg|calendar-mood-(?:calm|content|curious|empty|happy|proud)\.png)$/;
+    const localDiaryArt = name => config.DEVICE_SANDBOX_TEST === true && (notebookArt.test(name) || sampleArt.test(name));
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
         if (!local || localDiaryArt(route.slice(1))) {
@@ -420,12 +421,13 @@ module.exports = {
         all.set(nestView, '<wxs module="nestOssIcons" src="../../utils/nest-oss-icons.wxs" />\n' +
             nestText.split(dynamicIconPath).join('{{nestOssIcons.url(item.key)}}'));
         all.set('utils/nest-oss-icons.wxs', `var urls = ${JSON.stringify(iconUrls)};\nfunction url(key) { return urls[key] || ''; }\nmodule.exports = { url: url };\n`);
-        const imageOrSound = /(["'])(\/[\w/.-]+\.(?:png|jpe?g|gif|svg|mp3|m4a|wav|aac|mp4))\1/g;
+        const imageOrSound = /(["'])((?:\.{1,2})?\/[\w/.-]+\.(?:png|jpe?g|gif|svg|mp3|m4a|wav|aac|mp4))\1/g;
         for (const [name, value] of all) {
             if (!/\.(js|wxml|wxss|wxs)$/.test(name)) continue;
             const before = value.toString('utf8');
             const after = before.replace(imageOrSound, (match, quote, route) => {
-                const remote = direct.get(route);
+                const key = route.startsWith('/') ? route : path.posix.resolve('/', path.posix.dirname(name), route);
+                const remote = direct.get(key);
                 return remote ? quote + remote.url + quote : match;
             });
             if (after !== before) all.set(name, after);
@@ -437,8 +439,10 @@ module.exports = {
         }
         const bundledReferences = [...all].filter(([name]) => /\.(js|wxml|wxss|wxs|json)$/.test(name))
             .map(([, contents]) => contents.toString('utf8')).join('\n');
+        // Match a complete filename: notebook-flower.png does not retain the remote flower.png.
+        const referencedNames = new Set(bundledReferences.match(/[\w.-]+\.(?:png|jpe?g|gif|svg|mp3|m4a|wav|aac|mp4)\b/gi));
         for (const route of direct.keys()) {
-            if (!bundledReferences.includes(path.posix.basename(route))) all.delete(route.slice(1));
+            if (!referencedNames.has(path.posix.basename(route))) all.delete(route.slice(1));
         }
     }
 

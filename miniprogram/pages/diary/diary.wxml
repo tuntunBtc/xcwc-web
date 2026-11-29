@@ -4,9 +4,10 @@
   </view>
 </template>
 
-<view class="diary-page mood-page-{{mood}}">
+<block wx:if="{{!calendarOpen}}"><include src="./notebook.wxml" /></block>
+<view wx:else class="diary-page mood-page-{{mood}}">
   <view class="diary-nav" style="margin-top:{{navTop}}px;height:{{navHeight}}px;margin-right:{{navRight}}px;">
-    <button class="diary-back" aria-label="返回小窝" hover-class="pressed" bindtap="goBack">
+    <button class="diary-back" aria-label="返回日记信纸" hover-class="pressed" bindtap="goBack">
       <view class="chevron chevron-left" aria-hidden="true"></view>
     </button>
     <view class="diary-title">小鸟手账</view>

@@ -109,6 +109,13 @@ Component({
     },
 
     methods: {
+        openNestShop() {
+            const pages = getCurrentPages();
+            const page = pages[pages.length - 1];
+            if (page && page.route === 'pages/index/index' && typeof page.openNestShop === 'function') {
+                page.openNestShop();
+            }
+        },
         openCorgiMenu() {
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];

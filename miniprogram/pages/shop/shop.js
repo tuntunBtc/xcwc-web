@@ -17,8 +17,7 @@ const PRODUCTS = catalog.PRODUCTS.slice();
 const BANNERS = catalog.BANNERS.slice();
 const CITIES = catalog.CITIES.slice();
 const CITY_NAMES = CITIES.map(function (item) { return item.name; });
-const CART_LIMIT = 100;
-const ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
+const CART_LIMIT = cartStorage.LIMIT;
 
 function sortBy(list, sort) {
     const out = list.slice();
@@ -43,20 +42,6 @@ function findProduct(id) {
         if (PRODUCTS[i].id === id) return PRODUCTS[i];
     }
     return null;
-}
-
-// 旧记录兼容：去重、丢弃非法 ID 与已下架商品、限制上限。
-function normalizeCart(raw) {
-    if (!Array.isArray(raw)) return [];
-    const seen = {};
-    const out = [];
-    for (let i = 0; i < raw.length && out.length < CART_LIMIT; i += 1) {
-        const id = raw[i];
-        if (typeof id !== 'string' || !ID_PATTERN.test(id) || seen[id] || !findProduct(id)) continue;
-        seen[id] = true;
-        out.push(id);
-    }
-    return out;
 }
 
 Page({
@@ -257,7 +242,7 @@ Page({
     syncCart() {
         let next;
         try {
-            next = normalizeCart(cartStorage.read());
+            next = cartStorage.normalize(cartStorage.read(), PRODUCTS);
         } catch (error) {
             if (!this.data.cartReadFailed) this.setData({ cartReadFailed: true });
             return false;

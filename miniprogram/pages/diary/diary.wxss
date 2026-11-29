@@ -1,3 +1,5 @@
+@import "./notebook-font.wxss";
+@import "./notebook.wxss";
 page { background: #f5f0e8; }
 button, view, image, text { box-sizing: border-box; }
 .diary-page button::after { border: 0; }

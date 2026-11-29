@@ -2,6 +2,7 @@
 
 const store = require('../../utils/store');
 const diaryAccount = require('./diary-data');
+const notebook = require('./notebook');
 
 // 按日试写需测试后端开放对应能力，当前版本仅开放已生成的图文样稿。
 const AI_PREVIEW_ENABLED = false;
@@ -50,6 +51,9 @@ function capsuleLayout() {
         capsuleTop: top,
         capsuleBottom: top + height,
         capsuleLeft: left,
+        paperWidth: info.windowWidth || 375,
+        paperHeight: Math.min(374, Math.max(190, Math.round((info.windowHeight || 750) * 0.346 + 26))),
+        paperViewport: info.windowHeight || 750,
     };
 }
 
@@ -83,7 +87,9 @@ function diaryKinds(entry) {
 }
 
 Page({
+    ...notebook.methods,
     data: {
+        ...notebook.data,
         showAiSample: false, aiPreviewEnabled: AI_PREVIEW_ENABLED,
         aiWriting: false, aiText: '', aiFeedback: '',
         weekLabels: WEEK, birdOptions: [],
@@ -98,6 +104,9 @@ Page({
     },
 
     onLoad(options = {}) {
+        this.paperWx = wx;
+        this.ignorePaperTapUntil = 0;
+        this.setData({ calendarOpen: options.view === 'calendar' });
         this.selectedDay = options.date;
         this.calendarView = 'week';
         this.currentBirdId = '';
@@ -151,6 +160,7 @@ Page({
 
     stopDiarySync() {
         this.diaryVisible = false;
+        notebook.stopTurn(this);
         this.stopWatching?.();
         this.stopWatching = null;
         if (this.dayChangeTimer != null) clearTimeout(this.dayChangeTimer);
@@ -168,6 +178,7 @@ Page({
     syncDiary(force = false) {
         const diary = diaryAccount(store.snapshot().data?.snapshot);
         if (diary.accountId !== this.diary?.accountId) {
+            notebook.stopTurn(this);
             this.currentBirdId = '';
             this.expandedLetterId = '';
             this.calendarLoad = null;
@@ -312,6 +323,7 @@ Page({
         const storedAi = entry && this.aiDrafts.get(this.dayLoad.key);
         const ai = storedAi && storedAi.version === aiEntryVersion(entry) ? storedAi : null;
         this.setData({
+            ...notebook.updateContext(this), paperDate: notebook.displayDate(active),
             aiWriting: Boolean(ai?.loading), aiText: ai?.text || '', aiFeedback: ai?.feedback || '',
             dates, selected: active, view: this.calendarView, periodLabel: monthly ? monthLabel : weekLabel,
             dateLabel: shortDate(day), weekday: '星期' + WEEK[(day.getUTCDay() + 6) % 7],
@@ -326,10 +338,14 @@ Page({
             noteText: draft?.text || '', noteReady: Boolean(draft?.text.trim()), noteFeedback: draft?.feedback || '',
             noteFailed: Boolean(draft?.failed), sendingNote: Boolean(this.noteAttempt), canSendNote: !this.readAttempt,
             noNextDay: active === this.today, noNextPeriod: keyFor(next) > this.today,
-        });
+        }, () => this.measurePaper());
     },
 
     goBack() {
+        if (this.data.folioTurn || this.data.paperFold || this.data.sendingNote) return;
+        if (this.data.paperPanel) { this.closePaperPanel(); return; }
+        if (this.data.paperEditing) { this.cancelPaper(); return; }
+        if (this.data.calendarOpen) { this.setData({ calendarOpen: false }, () => this.measurePaper()); return; }
         if (getCurrentPages().length > 1) wx.navigateBack();
         else wx.switchTab({ url: '/pages/index/index' });
     },
@@ -417,6 +433,10 @@ Page({
                 return;
             }
             this.noteDrafts.set(day.key, { text: '', feedback: '留言已送达，可以拆开小鸟的回信了。' });
+            if (this.diaryVisible && this.dayLoad?.key === day.key && this.data.paperPanel === 'compose') {
+                this.setData({ paperPanel: '', paperVisibleHeight: 0 });
+                wx.showToast?.({ title: '留言已送达', icon: 'success' });
+            }
         } finally {
             if (this.noteAttempt === attempt) {
                 this.noteAttempt = null;

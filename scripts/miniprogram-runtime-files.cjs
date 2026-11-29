@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const localRequire = /\brequire(?:\s*\.\s*async)?\s*\(\s*(['"])(\.{1,2}\/[^'"\r\n]+)\1(?=\s*[,\)])/g;
-const localWxs = /<wxs\b[^>]*?\ssrc\s*=\s*(['"])(\.{1,2}\/[^'"\r\n]+)\1/g;
+const localTemplate = /<(?:wxs|include|import)\b[^>]*?\ssrc\s*=\s*(['"])(\.{1,2}\/[^'"\r\n]+)\1/g;
+const localStyle = /@import\s+(?:url\(\s*)?(['"])(\.{1,2}\/[^'"\r\n]+)\1/g;
 
 function isFile(root, name) {
     return !!fs.statSync(path.join(root, name), { throwIfNoEntry: false })?.isFile();
@@ -31,21 +32,24 @@ function collectRuntimeFiles(root, app) {
         if (isFile(root, file)) files.add(file);
     }
 
-    // 跟随页面脚本的同步及分包加载路径，也核对模板依赖的 WXS。
+    // Validate nested styles as well as synchronous and subpackage script dependencies.
     const outside = [];
+    const patterns = { '.wxml': localTemplate, '.js': localRequire, '.wxs': localRequire, '.wxss': localStyle };
+    const defaults = { '.wxml': '.wxs', '.js': '.js', '.wxs': '.js', '.wxss': '.wxss' };
     for (const file of files) {
-        const template = file.endsWith('.wxml');
-        if (!template && !file.endsWith('.js') && !file.endsWith('.wxs')) continue;
-        if (!isFile(root, file)) continue;
-        const source = fs.readFileSync(path.join(root, file), 'utf8');
-        const contents = template ? source.replace(/<!--[\s\S]*?-->/g, '') : source;
-        for (const [, , request] of contents.matchAll(template ? localWxs : localRequire)) {
+        const extension = path.posix.extname(file);
+        const pattern = patterns[extension];
+        if (!pattern || !isFile(root, file)) continue;
+        let contents = fs.readFileSync(path.join(root, file), 'utf8');
+        if (extension === '.wxml') contents = contents.replace(/<!--[\s\S]*?-->/g, '');
+        if (extension === '.wxss') contents = contents.replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const [, , request] of contents.matchAll(pattern)) {
             const target = path.posix.join(path.posix.dirname(file), request);
             if (target === '..' || target.startsWith('../')) {
                 outside.push(file + ' → ' + request);
                 continue;
             }
-            files.add(path.posix.extname(target) ? target : target + (template ? '.wxs' : '.js'));
+            files.add(path.posix.extname(target) ? target : target + defaults[extension]);
         }
     }
     return { files, outside };
