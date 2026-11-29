@@ -195,19 +195,91 @@ test('信纸上划翻前一天，下划回来，当日回弹；日历返回保�
         diaryDay: async () => ({ error: 'DIARY_NOT_FOUND' }),
     });
     await settle();
+    const audioCalls = [];
+    page.paperWx.createInnerAudioContext = () => ({
+        play() { audioCalls.push(['play', this.src]); },
+        stop() { audioCalls.push(['stop']); },
+        destroy() { audioCalls.push(['destroy']); },
+    });
+    const finishTurn = async () => {
+        for (let i = 0; i < 45 && page.data.paperFold; i++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(page.data.paperFold, null);
+    };
     const touch = y => ({ clientX: 100, clientY: y });
+    page.paperStart({ touches: [touch(300)] });
+    page.paperMove({ touches: [touch(220)] });
+    assert.ok(page.data.paperFold.progress > 0 && page.data.paperFold.progress < 1);
+    page.paperCancel();
+    await finishTurn();
+    assert.equal(page.data.selected, today);
+    assert.deepEqual(audioCalls, []);
     async function swipe(start, end) {
         page.paperStart({ touches: [touch(start)] });
         page.paperMove({ touches: [touch(end)] });
         assert.ok(page.data.paperFold);
         page.paperEnd({ changedTouches: [touch(end)] });
-        await new Promise(resolve => setTimeout(resolve, 192));
+        await finishTurn();
     }
-    await swipe(100, 300); assert.equal(page.data.selected, today);
+    await swipe(100, 300); assert.equal(page.data.selected, today); assert.deepEqual(audioCalls, []);
     await swipe(330, 80); assert.equal(page.data.selected, '2026-11-26');
     page.openCalendar(); assert.equal(page.data.calendarOpen, true);
     page.goBack(); assert.equal(page.data.calendarOpen, false); assert.equal(page.data.selected, '2026-11-26');
     await swipe(80, 330); assert.equal(page.data.selected, today); assert.equal(page.data.record.title, '今天的小鸟');
     page.openPaperNote(); assert.equal(page.data.paperPanel, 'compose'); page.goBack(); assert.equal(page.data.paperPanel, '');
+    assert.deepEqual(audioCalls.filter(([type]) => type === 'play'), [
+        ['play', '/pages/diary/assets/page-turn.m4a'], ['play', '/pages/diary/assets/page-turn.m4a'],
+    ]);
+    page.onHide();
+    assert.deepEqual(audioCalls.at(-1), ['destroy']);
+});
+
+
+test('翻页底纸保留正文与主人空纸提示，仅在日历已确认当天无记录时显示宠物空白说明', async () => {
+    const target = '2026-11-26';
+    const { page } = harness({ diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()),
+        diaryDay: async () => ({ error: 'DIARY_NOT_FOUND' }) });
+    const notebook = require(path.join(directory, 'notebook.js'));
+    await settle();
+    function preview() {
+        page.paperStart({ touches: [{ clientX: 140, clientY: 260 }] });
+        page.paperMove({ touches: [{ clientX: 140, clientY: 190 }] });
+        const result = [page.data.peekText, page.data.peekHint];
+        notebook.stopTurn(page);
+        return result;
+    }
+    assert.deepEqual(preview(), ['', '这一天，小鸟没有留下日记。']);
+    page.calendarLoad.days[target] = { date: target, mood: 'calm' };
+    assert.deepEqual(preview(), ['', '']);
+    page.calendarLoad.days[target].text = '昨天我听见了鸟鸣。';
+    assert.deepEqual(preview(), ['昨天我听见了鸟鸣。', '']);
+    page.chooseDay('2026-11-23'); await settle(); // Monday, with Sunday outside this calendar response.
+    assert.deepEqual(preview(), ['', '']);
+    page.setData({ ownerFace: true });
+    assert.deepEqual(preview(), ['', '轻点信纸，写下这一天']);
+    page.onHide();
+});
+
+test('卷纸中段同时呈现平面、弯曲及覆回的背面，前后翻的笔迹都沿用原纸坐标', async () => {
+    const module = { exports: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(directory, 'paper-curl.wxs'), 'utf8'), { module });
+    const curl = module.exports;
+    const { page } = harness({ diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()) });
+    await settle();
+    page.paperStart({ touches: [{clientX: 170, clientY: 310}] });
+    page.paperMove({ touches: [{clientX: 170, clientY: 310 - page.data.paperHeight / 2}] });
+    assert.equal(page.data.paperFold.progress, 0.5);
+    for (const step of [-1, 1]) {
+        const fold = { ...page.data.paperFold, step };
+        const matrices = curl.bands.map(i => {
+            const transform = curl.band(i, fold).match(/matrix3d\(([^)]+)\)/)[1].split(',').map(Number);
+            assert.equal(transform.length, 16);
+            assert.ok(transform.every(Number.isFinite));
+            assert.ok(curl.print(i, fold).includes('width:' + fold.width + 'px'));
+            return transform;
+        });
+        assert.ok(matrices.some(m => m[0] === 1 && m[3] === 0));
+        assert.ok(matrices.some(m => Math.abs(m[3]) > 0.00001));
+        assert.ok(matrices.some(m => m[0] < -0.5));
+    }
     page.onHide();
 });

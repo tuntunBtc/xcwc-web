@@ -1,3 +1,4 @@
+<wxs module="curl" src="./paper-curl.wxs" />
 <template name="face">
   <view class="day-mood mood-{{mood}}" data-mood="{{mood}}" aria-hidden="true">
     <view class="mood-eyes"></view><view class="mood-mouth"></view>

@@ -2,13 +2,13 @@
     position: fixed;
     top: 0; right: 0; bottom: 0; left: 0;
     z-index: 1350;
-    color: #fffdf4;
+    color: #fff;
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
 }
 .nest-shop-scrim {
     position: absolute;
     top: 0; right: 0; bottom: 0; left: 0;
-    background: linear-gradient(to bottom, rgba(31,36,24,.06), rgba(40,51,29,.14));
+    background: transparent;
 }
 .nest-shop-sheet {
     position: absolute;
@@ -20,23 +20,23 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid rgba(251,255,220,.60);
+    border: 1px solid rgba(255,255,255,.34);
     border-bottom: 0;
     border-radius: 40rpx 40rpx 0 0;
-    background: linear-gradient(134deg, rgba(102,123,83,.78), rgba(116,135,94,.79) 42%, rgba(101,120,79,.77));
-    -webkit-backdrop-filter: blur(25px) saturate(.96);
-    backdrop-filter: blur(25px) saturate(.96);
-    box-shadow: 0 -10rpx 50rpx rgba(41,55,27,.14), inset 0 1px 1px rgba(255,255,255,.38);
+    background: rgba(0,0,0,.27);
+    -webkit-backdrop-filter: blur(25px);
+    backdrop-filter: blur(25px);
+    box-shadow: 0 -10rpx 50rpx rgba(0,0,0,.12);
 }
 .nest-shop-layer button { margin: 0; padding: 0; background: transparent; color: inherit; box-shadow: none; border: 0; line-height: 1.3; }
 .nest-shop-layer button::after { border: 0; }
 .nest-shop-handle { flex: none; display: flex; align-items: center; justify-content: center; height: 38rpx; }
-.nest-shop-grip { width: 68rpx; height: 7rpx; border-radius: 7rpx; background: rgba(255,255,237,.76); }
+.nest-shop-grip { width: 68rpx; height: 7rpx; border-radius: 7rpx; background: rgba(255,255,255,.76); }
 .nest-shop-header { position: relative; flex: none; display: flex; align-items: center; justify-content: center; min-height: 78rpx; padding: 0 34rpx 10rpx; }
-.nest-shop-title { display: flex; align-items: center; justify-content: center; padding: 8rpx 26rpx; border: 1px solid rgba(251,255,227,.68); border-radius: 60rpx; background: rgba(232,240,211,.19); box-shadow: inset 0 1px 2px rgba(255,255,255,.26),0 2px 5px rgba(46,59,35,.16); font-size: 34rpx; font-weight: 650; line-height: 1.3; }
-.nest-store-sign { position: relative; width: 29rpx; height: 20rpx; margin: 5rpx 14rpx 0 0; border: 3rpx solid #fffdf2; border-radius: 4rpx; }
-.nest-store-sign::before { content: ""; position: absolute; top: -9rpx; left: -5rpx; right: -5rpx; height: 9rpx; border: 3rpx solid #fffdf2; border-radius: 5rpx; background: #92a384; }
-.nest-store-door { position: absolute; right: 5rpx; bottom: 0; width: 6rpx; height: 8rpx; border: 2rpx solid #fffdf2; border-bottom: 0; }
+.nest-shop-title { display: flex; align-items: center; justify-content: center; padding: 8rpx 26rpx; border: 1px solid rgba(255,255,255,.34); border-radius: 60rpx; background: rgba(0,0,0,.14); box-shadow: inset 0 1px 2px rgba(255,255,255,.12), 0 2px 5px rgba(0,0,0,.12); font-size: 34rpx; font-weight: 650; line-height: 1.3; }
+.nest-store-sign { position: relative; width: 29rpx; height: 20rpx; margin: 5rpx 14rpx 0 0; border: 3rpx solid #fff; border-radius: 4rpx; }
+.nest-store-sign::before { content: ""; position: absolute; top: -9rpx; left: -5rpx; right: -5rpx; height: 9rpx; border: 3rpx solid #fff; border-radius: 5rpx; background: rgba(0,0,0,.18); }
+.nest-store-door { position: absolute; right: 5rpx; bottom: 0; width: 6rpx; height: 8rpx; border: 2rpx solid #fff; border-bottom: 0; }
 .nest-shop-layer .nest-shop-control { position: absolute; top: 0; width: 84rpx; height: 78rpx; display: flex; align-items: center; justify-content: center; font-size: 46rpx; }
 .nest-shop-back { left: 22rpx; }
 .nest-shop-close { right: 22rpx; }
@@ -47,23 +47,24 @@
 .nest-goods-shelf + .nest-goods-shelf { margin-top: 24rpx; }
 .nest-city-head { display: flex; align-items: center; justify-content: space-between; margin: 6rpx 2rpx 11rpx; }
 .nest-city-label { font-size: 34rpx; font-weight: 650; line-height: 1.35; }
-.nest-city-count, .nest-shop-layer button.nest-city-count { color: #fffdeb; font-size: 23rpx; line-height: 1.35; }
+.nest-city-count, .nest-shop-layer button.nest-city-count { color: #fff; font-size: 23rpx; line-height: 1.35; }
 .nest-shop-layer button.nest-city-count { padding: 8rpx 4rpx; }
 .nest-goods-row { width: 100%; white-space: nowrap; }
-.nest-goods-card { display: inline-block; vertical-align: top; position: relative; box-sizing: border-box; width: calc((100% - 24rpx) / 3); margin-right: 12rpx; padding: 4rpx 4rpx 8rpx; overflow: hidden; border: 1px solid rgba(241,242,216,.66); border-radius: 24rpx; background: linear-gradient(145deg, rgba(238,241,197,.34), rgba(238,244,223,.21)); }
+.nest-goods-card { display: inline-block; vertical-align: top; position: relative; box-sizing: border-box; width: calc((100% - 24rpx) / 3); margin-right: 12rpx; padding: 4rpx 4rpx 8rpx; overflow: hidden; border: 1px solid rgba(255,255,255,.34); border-radius: 24rpx; background: rgba(0,0,0,.20); }
 .nest-goods-card:last-child { margin-right: 0; }
-.nest-cover-frame, .nest-detail-frame { position: relative; height: 0; padding-top: 68.5%; overflow: hidden; border-radius: 18rpx; background: rgba(181,194,158,.65); }
+.nest-cover-frame, .nest-detail-frame { position: relative; height: 0; padding-top: 68.5%; overflow: hidden; border-radius: 18rpx; background: rgba(255,255,255,.13); }
 .nest-goods-photo, .nest-detail-photo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.nest-goods-name, .nest-goods-price { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 7rpx 11rpx 0; font-weight: 600; text-shadow: 0 1px 1px rgba(45,57,47,.28); }
+.nest-goods-name, .nest-goods-price { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 7rpx 11rpx 0; font-weight: 600; text-shadow: 0 1px 1px rgba(0,0,0,.4); }
 .nest-goods-name { font-size: 23rpx; line-height: 1.35; }
 .nest-goods-price { margin-top: 3rpx; margin-right: 53rpx; font-family: Georgia, serif; font-size: 33rpx; line-height: 1.24; }
 .nest-shop-layer .nest-goods-toggle { position: absolute; right: 1rpx; bottom: 0; display: flex; align-items: center; justify-content: center; width: 66rpx; height: 63rpx; }
-.nest-cart-disc { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 46rpx; height: 46rpx; border: 1px solid #f6fad5; border-radius: 50%; background: #aec85b; font-size: 25rpx; }
-.nest-cart-selected { background: #526d39; }
+.nest-cart-disc { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 46rpx; height: 46rpx; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(0,0,0,.25); font-size: 25rpx; }
+.nest-cart-selected { background: rgba(0,0,0,.48); border-color: rgba(255,255,255,.85); }
 .nest-cart-disc image { width: 27rpx; height: 27rpx; }
 .nest-detail-frame { padding-top: 0; height: 426rpx; max-height: 34vh; border-radius: 31rpx; }
+.nest-city-head, .nest-detail-copy { text-shadow: 0 1px 2px rgba(0,0,0,.50); }
 .nest-detail-copy { display: flex; flex-direction: column; padding: 22rpx 5rpx; font-size: 27rpx; line-height: 1.5; }
 .nest-detail-name { margin-bottom: 4rpx; font-size: 44rpx; font-weight: 650; }
 .nest-detail-price { margin-top: 15rpx; font: 600 49rpx/1.4 Georgia, serif; }
-.nest-shop-layer .nest-detail-toggle { width: 100%; padding: 18rpx; color: #fffef3; border: 1px solid rgba(236,242,199,.64); border-radius: 38rpx; background: #536839; font-size: 30rpx; font-weight: 600; }
+.nest-shop-layer .nest-detail-toggle { width: 100%; padding: 18rpx; color: #fff; border: 1px solid rgba(255,255,255,.34); border-radius: 38rpx; background: rgba(0,0,0,.27); font-size: 30rpx; font-weight: 600; }
 .nest-shop-layer .nest-image-retry { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 22rpx; }

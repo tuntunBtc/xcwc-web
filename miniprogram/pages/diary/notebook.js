@@ -41,6 +41,10 @@ function stopTurn(page) {
     clearTimeout(page.folioTimer);
     clearTimeout(page.paperTimer);
     page.paperGesture = null;
+    if (page.paperTurnAudio) {
+        try { page.paperTurnAudio.destroy(); } catch {}
+        page.paperTurnAudio = null;
+    }
     const changes = {};
     if (page.data.folioTurn) {
         changes.ownerFace = Boolean(page.folioNext);
@@ -53,14 +57,75 @@ function blocked(page) {
     const d = page.data;
     return d.calendarOpen || d.folioTurn || d.paperEditing || d.paperPanel || d.sendingNote || d.readingLetterId;
 }
-function foldAt(progress, step, grip, resting) {
-    const p = Math.max(0, Math.min(1, progress));
-    const crease = (p * 100).toFixed(2) + '%';
-    const corner = (Math.sin(Math.PI * p) * 5 * (grip - 0.5) * step).toFixed(2);
-    const edgeHeight = Math.sin(Math.PI * p) * 20;
-    return { clip: step < 0 ? '0 0 ' + crease + ' 0' : crease + ' 0 0 0',
-        edge: (step < 0 ? 'bottom:' : 'top:') + crease + ';height:' + edgeHeight.toFixed(2) +
-            '%;transform:skewY(' + corner + 'deg);', resting, step };
+function foldAt(page, gesture, progress, settling) {
+    const p = Math.min(1, Math.max(0, progress));
+    const width = page.data.paperWidth * 0.876; // .folio-wrap has 6.2% margins.
+    const height = page.data.paperHeight;
+    const light = Math.sin(Math.PI * p);
+    const radius = width * (0.115 + 0.04 * light);
+    const pad = height * 0.085;
+    const crease = width + pad - p * (width + 2 * pad + Math.PI * radius);
+    const grip = Math.max(0, Math.min(1, gesture.x / page.data.paperWidth));
+    const shear = gesture.step * (0.07 + grip * 0.075) * light;
+    const ridge = gesture.step < 0 ? crease + radius : width - crease - radius;
+    return { step: gesture.step, progress: p, settling, width, height, crease, radius, shear, pad, light,
+        shadow: 'left:' + (ridge - radius * 0.7).toFixed(2) + 'px;width:' + (radius * 1.4).toFixed(2) +
+            'px;opacity:' + (0.38 * light).toFixed(3) + ';transform:skewX(' + Math.atan(shear).toFixed(3) + 'rad);' };
+}
+function playPageTurn(page) {
+    if (!page.paperWx?.createInnerAudioContext) return;
+    try {
+        let audio = page.paperTurnAudio;
+        if (!audio) {
+            audio = page.paperTurnAudio = page.paperWx.createInnerAudioContext();
+            audio.src = '/pages/diary/assets/page-turn.m4a';
+            audio.volume = 0.8;
+        } else {
+            audio.stop();
+        }
+        audio.play();
+    } catch { /* A missing audio device must not interrupt a date change. */ }
+}
+function settleFold(page, gesture, turn) {
+    clearTimeout(page.paperTimer);
+    const from = page.data.paperFold?.progress || 0;
+    const to = turn ? 1 : 0;
+    const start = Date.now();
+    const duration = (turn ? 260 : 160) + Math.abs(to - from) * 180;
+    if (turn) playPageTurn(page);
+    const draw = () => {
+        if (!page.diaryVisible || page.selectedDay !== gesture.date) {
+            page.setData({ paperFold: null });
+            return;
+        }
+        const t = Math.min(1, (Date.now() - start) / duration);
+        if (t === 1) {
+            if (turn) page.chooseDay(gesture.target);
+            page.setData({ paperFold: null }, () => page.measurePaper());
+            return;
+        }
+        const eased = 1 - Math.pow(1 - t, 2);
+        page.setData({ paperFold: foldAt(page, gesture, from + (to - from) * eased, true) });
+        page.paperTimer = setTimeout(draw, 20);
+    };
+    draw();
+}
+function emptyPaperHint(page, target) {
+    const d = page.data;
+    if (!d.signedIn) return '回到小窝登录微信，就能打开你的小鸟日记。';
+    if (!d.birdName) return '有了小鸟后，就能在这里写日记。';
+    if (d.ownerFace) return '轻点信纸，写下这一天';
+    if (target) {
+        const calendar = page.calendarLoad;
+        const covered = d.dates.some(day => day.key === target);
+        // A summary can exist before its full text is read. Keep unconfirmed
+        // pages blank until the user completes the turn and opens that date.
+        if (!covered || !calendar?.days || calendar.error || calendar.days[target] || target === page.today) return '';
+    } else {
+        if (d.dayLoading) return '正在打开这一天的日记……';
+        if (d.dayError) return d.dayError + ' 轻点重试';
+    }
+    return '这一天，小鸟没有留下日记。';
 }
 
 const methods = {
@@ -164,14 +229,15 @@ const methods = {
             g.boundary = g.target > this.today;
             const entry = this.calendarLoad?.days?.[g.target];
             const preview = this.data.ownerFace ? stored(this, ownerKey(this, g.target)).text : entry?.text;
-            this.setData({ peekDate: displayDate(g.target), peekText: preview || (this.data.ownerFace ? '轻点信纸，写下这一天' : '') });
+            if (!g.boundary) this.setData({ peekDate: displayDate(g.target), peekText: preview || '',
+                peekHint: emptyPaperHint(this, g.target), foldHint: emptyPaperHint(this) });
         }
         g.delta = Math.max(0, dy * g.step);
         const now = Date.now();
-        if (now - (g.lastPaint || 0) < 22) return;
+        if (now - (g.lastPaint || 0) < 16) return;
         g.lastPaint = now;
         if (g.boundary) this.setData({ paperFold: { tug: Math.min(7, Math.sqrt(g.delta) * 0.5) } });
-        else this.setData({ paperFold: foldAt(g.delta / this.data.paperHeight, g.step, g.x / this.data.paperWidth, false) });
+        else this.setData({ paperFold: foldAt(this, g, g.delta / this.data.paperHeight, false) });
     },
     paperEnd(event) {
         const g = this.paperGesture;
@@ -183,21 +249,20 @@ const methods = {
         const speed = distance / Math.max(16, Date.now() - g.time);
         const turn = !g.boundary && (distance >= this.data.paperHeight / 2 || (distance >= 58 && speed >= 0.54));
         if (g.boundary) { this.setData({ paperFold: null }); return; }
-        this.setData({ paperFold: foldAt(turn ? 1 : 0, g.step, g.x / this.data.paperWidth, true) });
-        this.paperTimer = setTimeout(() => {
-            if (turn && this.diaryVisible && g.date === this.selectedDay) this.chooseDay(g.target);
-            this.setData({ paperFold: null }, () => this.measurePaper());
-        }, 180);
+        settleFold(this, g, turn);
     },
     paperCancel() {
+        const g = this.paperGesture;
         this.paperGesture = null;
         this.ignorePaperTapUntil = Date.now() + 350;
-        if (this.data.paperFold) this.setData({ paperFold: null });
+        if (!g || !this.data.paperFold) return;
+        if (g.boundary || this.selectedDay !== g.date) this.setData({ paperFold: null });
+        else settleFold(this, g, false);
     },
 };
 
 module.exports = { methods, stopTurn, updateContext, displayDate, data: {
     calendarOpen: false, ownerFace: false, folioTurn: '', paperDate: '', ownerText: '', ownerMessage: '',
     paperEditing: false, paperDraft: '', paperPanel: '', paperWarning: '', paperFold: null, paperOverflow: false,
-    peekDate: '', peekText: '', paperHeight: 300, paperWidth: 375, paperVisibleHeight: 0, paperEditorHeight: 300,
+    peekDate: '', peekText: '', peekHint: '', foldHint: '', paperHeight: 300, paperWidth: 375, paperVisibleHeight: 0, paperEditorHeight: 300,
 } };

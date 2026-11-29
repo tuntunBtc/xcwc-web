@@ -181,10 +181,11 @@ function createCandidate(output, args) {
     // The independent test build includes the notebook controls and its offline diary sample.
     const notebookArt = /^pages\/diary\/assets\/notebook-(?:bird-tab|bird-note|flower|folio|postcard|owner-pen|grain)\.png$/;
     const sampleArt = /^pages\/diary\/assets\/(?:ai-lakeside-sample\.jpg|calendar-mood-(?:calm|content|curious|empty|happy|proud)\.png)$/;
-    const localDiaryArt = name => config.DEVICE_SANDBOX_TEST === true && (notebookArt.test(name) || sampleArt.test(name));
+    const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a'
+        || (config.DEVICE_SANDBOX_TEST === true && (notebookArt.test(name) || sampleArt.test(name)));
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
-        if (!local || localDiaryArt(route.slice(1))) {
+        if (!local || localDiaryAsset(route.slice(1))) {
             delete ossMedia[route];
             continue;
         }
@@ -195,7 +196,7 @@ function createCandidate(output, args) {
         }
     }
     if (ossManifestPath) {
-        const missing = [...all.keys()].filter(name => !PACKAGE_CODE_FILES.test(name) && !localDiaryArt(name) && !Object.hasOwn(ossMedia, '/' + name));
+        const missing = [...all.keys()].filter(name => !PACKAGE_CODE_FILES.test(name) && !localDiaryAsset(name) && !Object.hasOwn(ossMedia, '/' + name));
         if (missing.length) throw new Error('OSS 素材清单缺少以下文件：\n' + missing.sort().join('\n'));
     }
     const files = {};
@@ -457,7 +458,7 @@ module.exports = {
     }
 
     if (ossManifestPath) {
-        const bundledMedia = [...all.keys()].filter(name => !PACKAGE_CODE_FILES.test(name) && !localDiaryArt(name));
+        const bundledMedia = [...all.keys()].filter(name => !PACKAGE_CODE_FILES.test(name) && !localDiaryAsset(name));
         if (bundledMedia.length) throw new Error('OSS 候选仍包含以下媒体文件：\n' + bundledMedia.sort().join('\n'));
     }
 
@@ -468,7 +469,7 @@ module.exports = {
         fs.writeFileSync(file, contents, typeof contents === 'string' ? 'utf8' : undefined);
     }
     const mediaSummary = ossManifestPath
-        ? `${paths.length} 个 WebP 使用 OSS 清单，包内保留 ${[...all.keys()].filter(localDiaryArt).length} 张日记图片。`
+        ? `${paths.length} 个 WebP 使用 OSS 清单，包内保留 ${[...all.keys()].filter(localDiaryAsset).length} 份日记素材。`
         : `${paths.length} 个 WebP 以可校验的二进制素材入包。`;
     console.log(`${output}\n${mediaSummary}${args.fixture ? '本地测试配置。' : '发行候选，仍需核验微信后台与真机。'}`);
 }

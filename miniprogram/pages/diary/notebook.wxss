@@ -45,10 +45,14 @@
   gap:17rpx;border-radius:55rpx;padding:15rpx 27rpx;font-size:39rpx;font-weight:600;}
 .folio-note image{width:65rpx;height:51rpx;}.folio-note text{padding-left:16rpx;border-left:3rpx solid var(--coffee);line-height:1.04;}
 .folio-warning {position:relative;margin:0 7%;font-size:26rpx;}
-.folio-curl {position:absolute;left:0;right:0;pointer-events:none;transform-origin:60% 50%;border-radius:10% 4%;
-  background:linear-gradient(to bottom,#e9d9bd,#fff8e7 25%,#f8eed9 62%,#d2bfa2 89%,#aa9174);box-shadow:0 8rpx 14rpx #64503b50;}
-.folio-curl.down {background:linear-gradient(to top,#e9d9bd,#fff8e7 25%,#f8eed9 62%,#d2bfa2 89%,#aa9174);box-shadow:0 -8rpx 14rpx #64503b50;}
-.folio-sheet.paper-settle,.folio-curl.paper-settle {transition:all .18s ease-out;}
+.folio-paper-lifted {opacity:0;}
+.folio-curl-stage {position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:28rpx;}
+.folio-page-shadow {position:absolute;top:0;bottom:0;transform-origin:50% 50%;
+  background:linear-gradient(90deg,transparent,rgba(69,53,38,.74) 45%,transparent);}
+.folio-curl-band {position:absolute;left:0;top:0;width:var(--turn-band);height:100%;overflow:hidden;transform-origin:0 0;pointer-events:none;}
+.folio-curl-print {inset:auto;left:0;top:0;transform-origin:0 0;pointer-events:none;}
+.folio-curl-print::after {content:"";position:absolute;left:0;top:0;width:var(--turn-band);height:100%;
+  background:var(--turn-coat);transform:var(--turn-coat-position);transform-origin:0 0;}
 .folio-overlay{position:absolute;inset:0;z-index:6;display:flex;align-items:flex-end;background:#37352459;}
 .folio-panel{width:100%;max-height:82%;display:flex;flex-direction:column;padding:20rpx 34rpx calc(38rpx + env(safe-area-inset-bottom));
   background:#fffdf4;border-radius:48rpx 48rpx 0 0;box-shadow:0 -8rpx 35rpx #43352420;}
@@ -71,4 +75,4 @@
 .folio-shade{position:absolute;inset:0;pointer-events:none;background:#000;}
 .folio-shade.out-owner,.folio-shade.out-bird{animation:folio-dark .32s ease-in both;}.folio-shade.in-owner,.folio-shade.in-bird{animation:folio-light .32s ease-out both;}
 @keyframes folio-dark{from{opacity:0}to{opacity:.76}}@keyframes folio-light{from{opacity:.76}to{opacity:0}}
-@media (prefers-reduced-motion:reduce){.folio-surface.out-owner,.folio-surface.in-owner,.folio-surface.out-bird,.folio-surface.in-bird{animation:none;}.folio-shade{display:none;}.paper-settle{transition:none;}}
+@media (prefers-reduced-motion:reduce){.folio-surface.out-owner,.folio-surface.in-owner,.folio-surface.out-bird,.folio-surface.in-bird{animation:none;}.folio-shade,.folio-curl-stage{display:none;}.folio-paper-lifted{opacity:1;}}

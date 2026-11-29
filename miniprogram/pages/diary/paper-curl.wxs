@@ -1,0 +1,64 @@
+// Fold a sheet over a cylinder. Each material band carries the corresponding
+// portion of the original WXML print, including its ruled lines and type.
+var count = 28;
+var bands = [];
+for (var i = 0; i < count; i++) bands.push(i);
+
+function rounded(n) { return Math.round(n * 100000) / 100000; }
+
+function at(u, f) {
+    var x = f.step < 0 ? u : f.width - u;
+    var arc = Math.max(0, x - f.crease);
+    var angle = Math.min(Math.PI, arc / f.radius);
+    var depth = f.radius * (1 - Math.cos(angle));
+    if (arc > 0) {
+        x = f.crease + f.radius * Math.sin(angle) - Math.max(0, arc - Math.PI * f.radius);
+    }
+    return [f.step < 0 ? x : f.width - x, depth, angle];
+}
+
+function surfaceColor(angle, light) {
+    var back = (1 - Math.cos(angle)) / 2;
+    var shade = (0.21 * Math.sin(angle) + 0.13 * back) * light;
+    // Translucent cream softens ink where the reverse shows through. Composite
+    // the shadow above it so a single gradient covers both rules and writing.
+    var cream = (1 - shade) * 0.71 * back;
+    var alpha = cream + shade;
+    if (alpha < 0.00001) return 'rgba(54,43,31,0)';
+    return 'rgba(' + Math.round((54 * shade + 255 * cream) / alpha) + ',' +
+        Math.round((43 * shade + 253 * cream) / alpha) + ',' +
+        Math.round((31 * shade + 246 * cream) / alpha) + ',' + rounded(alpha) + ')';
+}
+
+function band(i, f) {
+    var size = (f.width + 2 * f.pad) / count;
+    var u = i * size - f.pad;
+    var a = at(u, f);
+    var b = at(u + size, f);
+    var depth = (a[1] + b[1]) / 2;
+    var lens = f.width * 2.9;
+    var dz = (b[1] - a[1]) / size;
+    var cx = f.width / 2;
+    var lift = 0.17 + f.height * 0.46 / lens;
+    // Project both edges with the same vanishing point. The diagonal source
+    // cuts and their inverse shear stay aligned even at the paper's spine.
+    var m = [
+        rounded((b[0] - a[0]) / size - cx * dz / lens), rounded(-lift * dz), 0, rounded(-dz / lens),
+        rounded(f.shear), 1, 0, 0,
+        0, 0, 1, 0,
+        rounded(a[0] - f.shear * f.height / 2 - cx * a[1] / lens), rounded(-lift * a[1]), 0, rounded(1 - a[1] / lens)
+    ];
+    return '--turn-band:' + rounded(size + 0.55) + 'px;z-index:' + (2 + Math.round(depth * 24)) +
+        ';transform:matrix3d(' + m.join(',') + ');--turn-coat:linear-gradient(90deg,' +
+        surfaceColor(a[2], f.light) + ' 0px,' + surfaceColor(b[2], f.light) + ' ' + rounded(size) + 'px);';
+}
+
+function print(i, f) {
+    var u = i * (f.width + 2 * f.pad) / count - f.pad;
+    var offset = rounded(-u + f.shear * f.height / 2);
+    return 'width:' + f.width + 'px;height:' + f.height + 'px;transform:matrix(1,0,' +
+        rounded(-f.shear) + ',1,' + offset + ',0);--turn-coat-position:matrix(1,0,' +
+        rounded(f.shear) + ',1,' + -offset + ',0);';
+}
+
+module.exports = { bands: bands, band: band, print: print };

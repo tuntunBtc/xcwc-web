@@ -1,3 +1,10 @@
+<template name="fold-print">
+  <view class="folio-meta"><text>Tiny Type</text><text>Date　{{date}}</text></view>
+  <view class="folio-lines">
+    <text wx:if="{{body}}" class="folio-prose">{{body}}</text>
+    <view wx:else class="folio-empty"><text>{{hint}}</text></view>
+  </view>
+</template>
 <view class="folio-frame {{folioTurn ? 'turning' : ''}}" style="{{paperVisibleHeight ? 'height:' + paperVisibleHeight + 'px;' : ''}}">
   <view id="notebook-surface" class="folio-surface {{folioTurn}} {{ownerFace ? 'folio-owner' : ''}}">
     <image class="folio-grain" src="./assets/notebook-grain.png" mode="scaleToFill" aria-hidden="true" />
@@ -16,12 +23,11 @@
       <button class="folio-pill folio-tab folio-postcard" disabled aria-label="明信片，暂未开放"><image src="./assets/notebook-postcard.png" mode="aspectFit" /><text>明信片</text></button>
     </view>
     <view class="folio-wrap" style="height:{{paperEditing && paperVisibleHeight ? paperEditorHeight : paperHeight}}px;">
-      <view wx:if="{{paperFold && !paperFold.tug}}" class="folio-sheet folio-peek" aria-hidden="true">
-        <view class="folio-meta"><text>Tiny Type</text><text>Date　{{peekDate}}</text></view>
-        <view class="folio-lines"><text>{{peekText}}</text></view>
+      <view wx:if="{{paperFold.step}}" class="folio-sheet folio-peek" aria-hidden="true">
+        <template is="fold-print" data="{{date: peekDate, body: peekText, hint: peekHint}}" />
       </view>
-      <view id="notebook-paper" class="folio-sheet {{paperFold.resting ? 'paper-settle' : ''}}"
-        style="{{paperFold.clip ? 'clip-path:inset(' + paperFold.clip + ');-webkit-clip-path:inset(' + paperFold.clip + ');' : ''}}{{paperFold.tug ? 'transform:translateY(' + paperFold.tug + 'px);' : ''}}"
+      <view id="notebook-paper" class="folio-sheet {{paperFold.step ? 'folio-paper-lifted' : ''}}"
+        style="{{paperFold.tug ? 'transform:translateY(' + paperFold.tug + 'px);' : ''}}"
         bindtouchstart="paperStart" bindtouchmove="paperMove" bindtouchend="paperEnd" bindtouchcancel="paperCancel" bindtap="editPaper">
         <view class="folio-meta"><text>Tiny Type</text><text>Date　{{paperDate}}</text></view>
         <view class="folio-lines">
@@ -40,7 +46,14 @@
         </view>
         <button wx:if="{{!paperEditing && paperOverflow}}" class="folio-read-full" catchtap="openPaperFull">读全文</button>
       </view>
-      <view wx:if="{{paperFold.clip}}" class="folio-curl {{paperFold.step > 0 ? 'down' : ''}} {{paperFold.resting ? 'paper-settle' : ''}}" style="{{paperFold.edge}}" />
+      <view wx:if="{{paperFold.step}}" class="folio-curl-stage" aria-hidden="true">
+        <view class="folio-page-shadow" style="{{paperFold.shadow}}"></view>
+        <view wx:for="{{curl.bands}}" wx:key="*this" class="folio-curl-band" style="{{curl.band(item, paperFold)}}">
+          <view class="folio-sheet folio-curl-print" style="{{curl.print(item, paperFold)}}">
+            <template is="fold-print" data="{{date: paperDate, body: ownerFace ? ownerText : record.text, hint: foldHint}}" />
+          </view>
+        </view>
+      </view>
     </view>
     <view wx:if="{{paperEditing}}" class="folio-edit-actions">
       <text>仅保存在本机</text><button bindtap="cancelPaper">取消</button><button id="notebook-save" disabled="{{!paperDraft.length}}" bindtap="savePaper">好了</button>
