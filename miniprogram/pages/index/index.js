@@ -97,6 +97,7 @@ Page(cloudUI.page({
         osmanthusBackdropUrl: corgiMediaUrl('osmanthus-living-room.webp'),
         osmanthusBackdropActive: true,
         birdAwakePoster: BIRD_AWAKE_POSTER,
+        defaultOsmanthusAvatar: require('../../utils/api-root').assetUrl('/bird/v1/content/assets/ccff4d24b61965127a42f0e6a2921e1a'),
         birdScenePoster: BIRD_AWAKE_POSTER,
         corgiAction: 'bird-awake',
         corgiClips: [],
@@ -282,6 +283,9 @@ Page(cloudUI.page({
         if (!this.cloudVisible) return;
         const petId = pet?.petId || '';
         const role = pet?.characterId || '';
+        if (this.data.canPreviewBirds && role !== this.data.backgroundRole) {
+            this.setData({ backgroundRole: role, candidateUrl: '', candidateNumber: 0, candidateCount: 0 });
+        }
         const key = [this.cloudView,petId,role].join('|');
         this.nestPoster = avatar || this.data.osmanthusBackdropUrl;
         if (this.nestSelection !== key) {
@@ -608,7 +612,58 @@ Page(cloudUI.page({
         });
     },
 
+    cycleCandidateBackground() {
+        const role = this.data.backgroundRole;
+        if (!this.data.canPreviewBirds || this.backgroundPending) return;
+        if (!role) return this.onSwitch();
+        this.backgroundPending = true;
+        wx.request({
+            url: config.API_BASE + '/background-candidates/' + encodeURIComponent(role),
+            timeout: 6000,
+            success: res => {
+                if (this.nestUnloaded || role !== this.data.backgroundRole) return;
+                if (res.statusCode !== 200 || !Array.isArray(res.data?.images)) return this.showToast('候选背景读取失败');
+                const urls = res.data.images.map(item => nestInteractions.mediaUrl(item.imageUrl)).filter(Boolean);
+                const next = (urls.indexOf(this.data.candidateUrl) + 1) % (urls.length + 1);
+                this.setData({ candidateUrl: urls[next] || '', candidateNumber: next+1, candidateCount: urls.length });
+                if (!urls.length) this.showToast('这只小鸟还没有候选背景');
+            },
+            fail: () => this.showToast('候选背景读取失败'),
+            complete: () => { this.backgroundPending = false; },
+        });
+    },
+
+    loadPreviewBirds() {
+        if (!this.data.canPreviewBirds || this.loadingPreviewBirds || !config.API_BASE) return;
+        this.loadingPreviewBirds = true;
+        wx.request({
+            url: config.API_BASE + '/content',
+            success: response => {
+                const roles = response.data?.content?.characters;
+                if (!Array.isArray(roles)) return this.showToast('小鸟配置暂时无法读取');
+                const birds = roles.filter(role => role.adoptionEnabled && role.id && role.name).map(role => ({
+                    characterId: role.id, petId: 'preview-' + role.id, name: role.name,
+                    avatar: require('../../utils/api-root').assetUrl('/bird/v1/content/assets/' + role.brand?.coverAssetId),
+                }));
+                if (!this.nestUnloaded) this.setData({ previewChoices: birds });
+            },
+            fail: () => this.showToast('小鸟配置暂时无法读取'),
+            complete: () => { this.loadingPreviewBirds = false; },
+        });
+    },
+
+    setPreviewBird(event) {
+        if (!this.data.canPreviewBirds) return;
+        const bird = this.data.previewChoices?.find(item => item.characterId === event.currentTarget.dataset.id);
+        if (!bird) return;
+        this.dismissSheet();
+        this.setData({ previewBird: bird, osmanthusBackdropActive: true });
+        this.refresh();
+    },
+
     onLoad() {
+        const account = wx.getAccountInfoSync && wx.getAccountInfoSync();
+        this.setData({ canPreviewBirds: account?.miniProgram?.envVersion === 'develop' });
         this.buttonArt = createButtonArt(this, wx, config.NEST_BUTTONS_IMAGE_URL);
         this.statusTimer = null;
         this.currentBirdCode = '';
@@ -724,6 +779,10 @@ Page(cloudUI.page({
 
     // 单次 setData 只提交展示字段，不把整个状态对象塞进视图层（E-02）。
     refresh() {
+        if (this.data.previewBird && this.data.canPreviewBirds) {
+            this.syncNestBindings(this.data.previewBird, this.data.previewBird.avatar);
+            return;
+        }
         if (config.DEVICE_SANDBOX_TEST !== true) this.syncNestLoginPrompt();
         const result = store.snapshot();
         const s = result.data ? result.data.snapshot : null;
@@ -955,6 +1014,10 @@ Page(cloudUI.page({
     },
 
     requireBird() {
+        if (this.data.previewBird) {
+            this.showToast('当前为免领养体验');
+            return false;
+        }
         if (this.data.storageUnavailable) {
             this.refresh();
             if (this.data.storageUnavailable) {
@@ -1350,6 +1413,7 @@ Page(cloudUI.page({
     },
 
     onSwitch() {
+        this.loadPreviewBirds();
         this.openSheet({ type: 'switch', title: '今天，想陪谁？' });
     },
 
@@ -1510,6 +1574,7 @@ Page(cloudUI.page({
 
     onFeed() { return this.doCare('feed', false); },
     async onSelectPet(event) {
+        this.setData({ previewBird: null });
         this.feedback = null;
         this.dismissSheet();
         await store.selectPet(event.currentTarget.dataset.id);

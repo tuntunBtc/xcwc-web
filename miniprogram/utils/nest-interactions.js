@@ -35,4 +35,4 @@ function read(platform, base, characterId) {
     })).catch(() => null);
 }
 
-module.exports = { codes, read };
+module.exports = { codes, read, mediaUrl };

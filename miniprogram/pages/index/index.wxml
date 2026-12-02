@@ -2,19 +2,20 @@
 <image wx:else class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player" class="page-scene corgi-player {{corgiPlaying ? 'is-playing' : ''}}"
     style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" data-token="{{item.token}}" src="{{item.url}}"
-    muted="{{!!sheet || item.sound === false}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
+    muted="{{!!candidateUrl || !!sheet || item.sound === false}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
     object-fit="cover" show-center-play-btn="{{false}}" show-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
     enable-progress-gesture="{{false}}" show-mute-btn="{{false}}" bindplay="onCorgiPlay" bindtimeupdate="onCorgiFrame"
     bindended="onCorgiEnded" binderror="onCorgiError"></video>
+<image wx:if="{{candidateUrl}}" class="page-scene" src="{{candidateUrl}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <view class="corgi-shade"></view>
 <view class="nest" style="height:{{layout.pageHeight}}rpx" capture-bind:touchstart="onNestTouch">
     <view wx:if="{{osmanthusBackdropActive}}" id="osmanthus-scene-touch" class="osmanthus-scene-touch" aria-role="button" aria-label="与桂花鸟互动" catchtap="touchBirdScene"></view>
     <!-- 顶部 HUD：头像 / 名字 / 城市 / 火花 / 切换 / 叽分钱包 -->
     <view class="hud" style="top:{{layout.hudTop}}rpx;left:{{layout.hudLeft}}rpx;right:{{layout.hudRight}}rpx">
         <view class="identity" bindtap="onSwitch" hover-class="ui-hover">
-            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch"><image src="{{hasBird && avatar ? avatar : (osmanthusBackdropActive ? birdAwakePoster : corgiPoster)}}" mode="aspectFill"></image></view>
+            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch"><image src="{{previewBird ? previewBird.avatar : hasBird && avatar ? avatar : (osmanthusBackdropActive ? defaultOsmanthusAvatar : corgiPoster)}}" mode="aspectFit"></image></view>
             <view class="identity-text" catchtap="onRename">
-                <view class="name"><text class="name-text">{{hasBird ? displayName : (osmanthusBackdropActive ? '桂花鸟' : '柯基')}}</text><text class="pen">✎</text></view>
+                <view class="name"><text class="name-text">{{previewBird ? previewBird.name : hasBird ? displayName : (osmanthusBackdropActive ? '桂花鸟' : '柯基')}}</text><text class="pen">✎</text></view>
                 <text class="place">{{placeText}}</text>
             </view>
             <view class="companion spark-entry" role="button" aria-label="{{'陪伴火花，' + sparkDisplay.badge}}" catchtap="onOpenSpark" hover-class="ui-hover">
@@ -55,6 +56,9 @@
                 <text class="tool-label">{{item.label}}</text>
             </block>
             <view wx:if="{{item.key === 'supply' && hasBird && !supplyClaimed}}" class="tool-dot"></view>
+        </view>
+        <view wx:if="{{canPreviewBirds}}" class="tool candidate-toggle" catchtap="cycleCandidateBackground" hover-class="tool-hover" aria-role="button" aria-label="切换背景{{candidateUrl ? ' '+candidateNumber+'/'+candidateCount : ''}}">
+            <view class="landscape-icon" aria-hidden="true"><view class="landscape-sun"></view><view class="landscape-hill"></view></view>
         </view>
     </view>
 </view>
@@ -252,6 +256,10 @@
 
             <block wx:if="{{sheet.type === 'switch'}}">
                 <scroll-view scroll-y="true" style="max-height:420rpx">
+                    <view wx:if="{{canPreviewBirds}}" wx:for="{{previewChoices}}" wx:key="characterId" class="bird-choice {{item.characterId === previewBird.characterId ? 'is-current' : ''}}" data-id="{{item.characterId}}" catchtap="setPreviewBird">
+                        <image src="{{item.avatar}}" mode="aspectFit"></image>
+                        <view class="choice-info"><text class="choice-name">{{item.name}}</text><view class="choice-status">{{item.characterId === previewBird.characterId ? '当前陪伴' : '免领养切换'}}</view></view>
+                    </view>
                     <view class="bird-choice {{item.petId === selectedPetId ? 'is-current' : ''}}" aria-role="button" wx:for="{{pets}}" wx:key="petId" data-id="{{item.petId}}" catchtap="onSelectPet">
                         <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFit"></image>
                         <view wx:else class="bird-choice-avatar" aria-hidden="true"></view>

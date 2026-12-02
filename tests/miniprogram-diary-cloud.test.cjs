@@ -189,26 +189,29 @@ test('原生整屏双向换面只切一次，主人日记与预写纸条本机�
     assert.equal(local.size, 1);
 });
 
-test('信纸上划翻前一天，下划回来，当日回弹；日历返回保留当前日期及已加载正文', async () => {
+test('信纸左划翻前一天，右划回来，当日边界回弹提示；点按切页支持连续打断', async () => {
     const { page } = harness({
         diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()),
         diaryDay: async () => ({ error: 'DIARY_NOT_FOUND' }),
     });
     await settle();
     const audioCalls = [];
+    const haptics = [];
     page.paperWx.createInnerAudioContext = () => ({
         play() { audioCalls.push(['play', this.src]); },
         stop() { audioCalls.push(['stop']); },
         destroy() { audioCalls.push(['destroy']); },
     });
+    page.paperWx.vibrateShort = opts => haptics.push(opts?.type);
     const finishTurn = async () => {
         for (let i = 0; i < 45 && page.data.paperFold; i++) await new Promise(resolve => setTimeout(resolve, 20));
         assert.equal(page.data.paperFold, null);
     };
-    const touch = y => ({ clientX: 100, clientY: y });
-    page.paperStart({ touches: [touch(300)] });
-    page.paperMove({ touches: [touch(220)] });
+    const touch = x => ({ clientX: x, clientY: 240 });
+    page.paperStart({ touches: [touch(280)] });
+    page.paperMove({ touches: [touch(200)] });
     assert.ok(page.data.paperFold.progress > 0 && page.data.paperFold.progress < 1);
+    assert.equal(page.data.paperHintSeen, true);
     page.paperCancel();
     await finishTurn();
     assert.equal(page.data.selected, today);
@@ -220,15 +223,30 @@ test('信纸上划翻前一天，下划回来，当日回弹；日历返回保�
         page.paperEnd({ changedTouches: [touch(end)] });
         await finishTurn();
     }
-    await swipe(100, 300); assert.equal(page.data.selected, today); assert.deepEqual(audioCalls, []);
-    await swipe(330, 80); assert.equal(page.data.selected, '2026-11-26');
+    await swipe(100, 280);
+    assert.equal(page.data.selected, today);
+    assert.equal(page.data.paperBoundaryTip, '已经是今天了');
+    assert.deepEqual(audioCalls, []);
+    await swipe(300, 100); assert.equal(page.data.selected, '2026-11-26');
     page.openCalendar(); assert.equal(page.data.calendarOpen, true);
     page.goBack(); assert.equal(page.data.calendarOpen, false); assert.equal(page.data.selected, '2026-11-26');
-    await swipe(80, 330); assert.equal(page.data.selected, today); assert.equal(page.data.record.title, '今天的小鸟');
+    await swipe(100, 300); assert.equal(page.data.selected, today); assert.equal(page.data.record.title, '今天的小鸟');
+    // 连续点按前一天：第二次触发立即落定第一次翻页，不吞手势
+    page.paperStep(event({ step: -1 }));
+    assert.ok(page.data.paperFold);
+    page.paperStep(event({ step: -1 }));
+    await finishTurn();
+    assert.equal(page.data.selected, '2026-11-25');
+    // 点按后一天回到今天后再点一次，给出边界提示
+    page.paperStep(event({ step: 1 }));
+    page.paperStep(event({ step: 1 }));
+    await finishTurn();
+    assert.equal(page.data.selected, today);
+    page.paperStep(event({ step: 1 }));
+    assert.equal(page.data.paperBoundaryTip, '已经是今天了');
     page.openPaperNote(); assert.equal(page.data.paperPanel, 'compose'); page.goBack(); assert.equal(page.data.paperPanel, '');
-    assert.deepEqual(audioCalls.filter(([type]) => type === 'play'), [
-        ['play', '/pages/diary/assets/page-turn.m4a'], ['play', '/pages/diary/assets/page-turn.m4a'],
-    ]);
+    assert.equal(audioCalls.filter(([type]) => type === 'play').length, 6);
+    assert.ok(haptics.length >= 6 && haptics.every(t => t === 'light'));
     page.onHide();
     assert.deepEqual(audioCalls.at(-1), ['destroy']);
 });
@@ -241,8 +259,8 @@ test('翻页底纸保留正文与主人空纸提示，仅在日历已确认当�
     const notebook = require(path.join(directory, 'notebook.js'));
     await settle();
     function preview() {
-        page.paperStart({ touches: [{ clientX: 140, clientY: 260 }] });
-        page.paperMove({ touches: [{ clientX: 140, clientY: 190 }] });
+        page.paperStart({ touches: [{ clientX: 260, clientY: 220 }] });
+        page.paperMove({ touches: [{ clientX: 190, clientY: 220 }] });
         const result = [page.data.peekText, page.data.peekHint];
         notebook.stopTurn(page);
         return result;
@@ -265,9 +283,10 @@ test('卷纸中段同时呈现平面、弯曲及覆回的背面，前后翻的�
     const curl = module.exports;
     const { page } = harness({ diaryCalendar: async () => ok({ today, days: [entry()] }), diaryToday: async () => ok(entry()) });
     await settle();
-    page.paperStart({ touches: [{clientX: 170, clientY: 310}] });
-    page.paperMove({ touches: [{clientX: 170, clientY: 310 - page.data.paperHeight / 2}] });
-    assert.equal(page.data.paperFold.progress, 0.5);
+    const sheetWidth = page.data.paperWidth * 0.876;
+    page.paperStart({ touches: [{ clientX: 310, clientY: 240 }] });
+    page.paperMove({ touches: [{ clientX: 310 - sheetWidth / 2, clientY: 240 }] });
+    assert.ok(Math.abs(page.data.paperFold.progress - 0.5) < 0.001);
     for (const step of [-1, 1]) {
         const fold = { ...page.data.paperFold, step };
         const matrices = curl.bands.map(i => {

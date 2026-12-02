@@ -40,7 +40,9 @@ function updateContext(page) {
 function stopTurn(page) {
     clearTimeout(page.folioTimer);
     clearTimeout(page.paperTimer);
+    clearTimeout(page.boundaryTipTimer);
     page.paperGesture = null;
+    page.pendingTurn = null;
     if (page.paperTurnAudio) {
         try { page.paperTurnAudio.destroy(); } catch {}
         page.paperTurnAudio = null;
@@ -51,26 +53,34 @@ function stopTurn(page) {
         changes.folioTurn = '';
     }
     if (page.data.paperFold) changes.paperFold = null;
+    if (page.data.paperBoundaryTip) changes.paperBoundaryTip = '';
     if (Object.keys(changes).length) page.setData(changes);
 }
 function blocked(page) {
     const d = page.data;
     return d.calendarOpen || d.folioTurn || d.paperEditing || d.paperPanel || d.sendingNote || d.readingLetterId;
 }
+function sheetWidth(page) {
+    return Math.max(120, (page.data.paperWidth || 375) * 0.876); // .folio-wrap has 6.2% margins.
+}
 function foldAt(page, gesture, progress, settling) {
     const p = Math.min(1, Math.max(0, progress));
-    const width = page.data.paperWidth * 0.876; // .folio-wrap has 6.2% margins.
+    const width = sheetWidth(page);
     const height = page.data.paperHeight;
     const light = Math.sin(Math.PI * p);
     const radius = width * (0.115 + 0.04 * light);
     const pad = height * 0.085;
     const crease = width + pad - p * (width + 2 * pad + Math.PI * radius);
-    const grip = Math.max(0, Math.min(1, gesture.x / page.data.paperWidth));
-    const shear = gesture.step * (0.07 + grip * 0.075) * light;
+    const viewport = page.data.paperViewport || 750;
+    const grip = Math.max(0, Math.min(1, (gesture.y || 0) / viewport));
+    const shear = gesture.step * (0.05 + grip * 0.075) * light;
     const ridge = gesture.step < 0 ? crease + radius : width - crease - radius;
     return { step: gesture.step, progress: p, settling, width, height, crease, radius, shear, pad, light,
         shadow: 'left:' + (ridge - radius * 0.7).toFixed(2) + 'px;width:' + (radius * 1.4).toFixed(2) +
             'px;opacity:' + (0.38 * light).toFixed(3) + ';transform:skewX(' + Math.atan(shear).toFixed(3) + 'rad);' };
+}
+function hapticLight(page) {
+    try { page.paperWx?.vibrateShort?.({ type: 'light' }); } catch {}
 }
 function playPageTurn(page) {
     if (!page.paperWx?.createInnerAudioContext) return;
@@ -86,20 +96,52 @@ function playPageTurn(page) {
         audio.play();
     } catch { /* A missing audio device must not interrupt a date change. */ }
 }
+function showBoundaryTip(page, text) {
+    clearTimeout(page.boundaryTipTimer);
+    if (page.data.paperBoundaryTip !== text) page.setData({ paperBoundaryTip: text });
+    page.boundaryTipTimer = setTimeout(() => {
+        if (page.diaryVisible && page.data.paperBoundaryTip) page.setData({ paperBoundaryTip: '' });
+    }, 1600);
+}
+function preparePeek(page, target) {
+    const entry = page.calendarLoad?.days?.[target];
+    const preview = page.data.ownerFace ? stored(page, ownerKey(page, target)).text : entry?.text;
+    page.setData({
+        peekDate: displayDate(target), peekText: preview || '',
+        peekHint: emptyPaperHint(page, target), foldHint: emptyPaperHint(page),
+        paperHintSeen: true, paperBoundaryTip: '',
+    });
+}
+function commitPendingTurn(page) {
+    const pending = page.pendingTurn;
+    if (!pending) return;
+    clearTimeout(page.paperTimer);
+    page.pendingTurn = null;
+    if (pending.turn && page.diaryVisible && page.selectedDay === pending.gesture.date) {
+        page.chooseDay(pending.gesture.target);
+    }
+    if (page.data.paperFold) page.setData({ paperFold: null });
+}
 function settleFold(page, gesture, turn) {
     clearTimeout(page.paperTimer);
     const from = page.data.paperFold?.progress || 0;
     const to = turn ? 1 : 0;
     const start = Date.now();
     const duration = (turn ? 260 : 160) + Math.abs(to - from) * 180;
-    if (turn) playPageTurn(page);
+    page.pendingTurn = { gesture, turn };
+    if (turn) {
+        playPageTurn(page);
+        hapticLight(page);
+    }
     const draw = () => {
-        if (!page.diaryVisible || page.selectedDay !== gesture.date) {
-            page.setData({ paperFold: null });
+        if (!page.diaryVisible || page.selectedDay !== gesture.date || page.pendingTurn?.gesture !== gesture) {
+            if (page.pendingTurn?.gesture === gesture) page.pendingTurn = null;
+            if (!page.paperGesture && !page.pendingTurn && page.data.paperFold) page.setData({ paperFold: null });
             return;
         }
         const t = Math.min(1, (Date.now() - start) / duration);
         if (t === 1) {
+            page.pendingTurn = null;
             if (turn) page.chooseDay(gesture.target);
             page.setData({ paperFold: null }, () => page.measurePaper());
             return;
@@ -159,6 +201,7 @@ const methods = {
         if (blocked(this) || this.data.paperFold) return;
         this.folioNext = !this.data.ownerFace;
         const direction = this.folioNext ? 'owner' : 'bird';
+        hapticLight(this);
         this.setData({ folioTurn: 'out-' + direction });
         this.folioTimer = setTimeout(() => {
             this.setData({ ownerFace: this.folioNext, folioTurn: 'in-' + direction });
@@ -211,8 +254,26 @@ const methods = {
             paperEditorHeight: Math.max(82, Math.min(this.data.paperHeight, space - this.data.navTop - this.data.navHeight - 90)) });
     },
     holdPanel() {},
+    paperStep(event) {
+        const step = Number(event?.currentTarget?.dataset?.step);
+        if ((step !== -1 && step !== 1) || blocked(this) || !this.selectedDay) return;
+        if (this.pendingTurn) commitPendingTurn(this);
+        else if (this.data.paperFold) return;
+        const target = adjacent(this.selectedDay, step);
+        if (target > this.today) {
+            showBoundaryTip(this, '已经是今天了');
+            hapticLight(this);
+            return;
+        }
+        const gesture = { x: 0, y: (this.data.paperViewport || 750) * 0.45, time: Date.now(), date: this.selectedDay, step, target, boundary: false };
+        preparePeek(this, target);
+        this.setData({ paperFold: foldAt(this, gesture, 0.04, true) });
+        settleFold(this, gesture, true);
+    },
     paperStart(event) {
-        if (blocked(this) || this.data.paperFold || event.touches.length !== 1 || !this.selectedDay) return;
+        if (blocked(this) || event.touches.length !== 1 || !this.selectedDay) return;
+        if (this.pendingTurn) commitPendingTurn(this);
+        else if (this.data.paperFold) return;
         const touch = event.touches[0];
         this.paperGesture = { x: touch.clientX, y: touch.clientY, time: Date.now(), date: this.selectedDay };
     },
@@ -221,23 +282,22 @@ const methods = {
         if (!g) return;
         if (event.touches.length !== 1 || blocked(this) || this.selectedDay !== g.date) { this.paperCancel(); return; }
         const touch = event.touches[0];
+        const dx = touch.clientX - g.x;
         const dy = touch.clientY - g.y;
         if (!g.step) {
-            if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(touch.clientX - g.x) * 1.15) return;
-            g.step = dy < 0 ? -1 : 1;
+            if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
+            g.step = dx < 0 ? -1 : 1;
             g.target = adjacent(g.date, g.step);
             g.boundary = g.target > this.today;
-            const entry = this.calendarLoad?.days?.[g.target];
-            const preview = this.data.ownerFace ? stored(this, ownerKey(this, g.target)).text : entry?.text;
-            if (!g.boundary) this.setData({ peekDate: displayDate(g.target), peekText: preview || '',
-                peekHint: emptyPaperHint(this, g.target), foldHint: emptyPaperHint(this) });
+            if (!g.boundary) preparePeek(this, g.target);
+            else showBoundaryTip(this, '已经是今天了');
         }
-        g.delta = Math.max(0, dy * g.step);
+        g.delta = Math.max(0, dx * g.step);
         const now = Date.now();
         if (now - (g.lastPaint || 0) < 16) return;
         g.lastPaint = now;
         if (g.boundary) this.setData({ paperFold: { tug: Math.min(7, Math.sqrt(g.delta) * 0.5) } });
-        else this.setData({ paperFold: foldAt(this, g, g.delta / this.data.paperHeight, false) });
+        else this.setData({ paperFold: foldAt(this, g, g.delta / sheetWidth(this), false) });
     },
     paperEnd(event) {
         const g = this.paperGesture;
@@ -245,9 +305,10 @@ const methods = {
         if (!g?.step) return;
         this.ignorePaperTapUntil = Date.now() + 400;
         const touch = event.changedTouches[0];
-        const distance = touch ? (touch.clientY - g.y) * g.step : g.delta || 0;
+        const distance = touch ? (touch.clientX - g.x) * g.step : g.delta || 0;
         const speed = distance / Math.max(16, Date.now() - g.time);
-        const turn = !g.boundary && (distance >= this.data.paperHeight / 2 || (distance >= 58 && speed >= 0.54));
+        const width = sheetWidth(this);
+        const turn = !g.boundary && (distance >= width * 0.38 || (distance >= 48 && speed >= 0.45));
         if (g.boundary) { this.setData({ paperFold: null }); return; }
         settleFold(this, g, turn);
     },
@@ -264,5 +325,6 @@ const methods = {
 module.exports = { methods, stopTurn, updateContext, displayDate, data: {
     calendarOpen: false, ownerFace: false, folioTurn: '', paperDate: '', ownerText: '', ownerMessage: '',
     paperEditing: false, paperDraft: '', paperPanel: '', paperWarning: '', paperFold: null, paperOverflow: false,
+    paperHintSeen: false, paperBoundaryTip: '',
     peekDate: '', peekText: '', peekHint: '', foldHint: '', paperHeight: 300, paperWidth: 375, paperVisibleHeight: 0, paperEditorHeight: 300,
 } };

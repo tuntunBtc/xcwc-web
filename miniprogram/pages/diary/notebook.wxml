@@ -27,7 +27,7 @@
         <template is="fold-print" data="{{date: peekDate, body: peekText, hint: peekHint}}" />
       </view>
       <view id="notebook-paper" class="folio-sheet {{paperFold.step ? 'folio-paper-lifted' : ''}}"
-        style="{{paperFold.tug ? 'transform:translateY(' + paperFold.tug + 'px);' : ''}}"
+        style="{{paperFold.tug ? 'transform:translateX(' + paperFold.tug + 'px);' : ''}}"
         bindtouchstart="paperStart" bindtouchmove="paperMove" bindtouchend="paperEnd" bindtouchcancel="paperCancel" bindtap="editPaper">
         <view class="folio-meta"><text>Tiny Type</text><text>Date　{{paperDate}}</text></view>
         <view class="folio-lines">
@@ -44,6 +44,7 @@
             <text wx:else>这一天，小鸟没有留下日记。</text>
           </view>
         </view>
+        <view wx:if="{{!paperEditing && !paperOverflow && !paperHintSeen && !paperFold}}" class="folio-swipe-hint" aria-hidden="true">左右滑翻页</view>
         <button wx:if="{{!paperEditing && paperOverflow}}" class="folio-read-full" catchtap="openPaperFull">读全文</button>
       </view>
       <view wx:if="{{paperFold.step}}" class="folio-curl-stage" aria-hidden="true">
@@ -58,7 +59,12 @@
     <view wx:if="{{paperEditing}}" class="folio-edit-actions">
       <text>仅保存在本机</text><button bindtap="cancelPaper">取消</button><button id="notebook-save" disabled="{{!paperDraft.length}}" bindtap="savePaper">好了</button>
     </view>
-    <view wx:else class="folio-tools"><button id="notebook-calendar" bindtap="openCalendar" aria-label="日历、旅行学习记录、回信及看船样稿">日历 · 记录</button></view>
+    <view wx:else class="folio-tools">
+      <button id="notebook-prev-day" class="folio-step-btn" data-step="-1" bindtap="paperStep" aria-label="翻到前一天">‹ 前一天</button>
+      <button id="notebook-calendar" bindtap="openCalendar" aria-label="日历、旅行学习记录、回信及看船样稿">日历 · 记录</button>
+      <button id="notebook-next-day" class="folio-step-btn {{noNextDay ? 'is-disabled' : ''}}" data-step="1" bindtap="paperStep" aria-label="翻到后一天">后一天 ›</button>
+    </view>
+    <view wx:if="{{paperBoundaryTip}}" class="folio-boundary-tip" role="status">{{paperBoundaryTip}}</view>
     <view wx:if="{{paperWarning}}" class="folio-warning" role="status">{{paperWarning}}</view>
     <button wx:if="{{!paperEditing}}" id="notebook-note" class="folio-pill folio-note" bindtap="openPaperNote"
       aria-label="{{ownerFace ? '查看小鸟给我的留言' : '给小鸟留言'}}">
