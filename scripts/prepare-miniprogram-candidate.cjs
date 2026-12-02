@@ -178,11 +178,11 @@ function createCandidate(output, args) {
 
     const ossManifestPath = process.env.XCWH_MINI_MEDIA_MANIFEST;
     const ossMedia = ossManifestPath ? JSON.parse(read(ossManifestPath)) : {};
-    // The independent test build includes the notebook controls and its offline diary sample.
+    // Both channels ship the notebook art and offline sample in the diary subpackage.
     const notebookArt = /^pages\/diary\/assets\/notebook-(?:bird-tab|bird-note|flower|folio|postcard|owner-pen|grain)\.png$/;
     const sampleArt = /^pages\/diary\/assets\/(?:ai-lakeside-sample\.jpg|calendar-mood-(?:calm|content|curious|empty|happy|proud)\.png)$/;
     const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a'
-        || (config.DEVICE_SANDBOX_TEST === true && (notebookArt.test(name) || sampleArt.test(name)));
+        || notebookArt.test(name) || sampleArt.test(name);
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
         if (!local || localDiaryAsset(route.slice(1))) {
@@ -245,13 +245,15 @@ function createCandidate(output, args) {
     const firstBanner = require(path.join(SOURCE, 'utils/catalog.js')).BANNERS[0]?.image;
     const shopArtwork = Object.hasOwn(files, firstBanner) ? { 'hero-image': firstBanner } : null;
     const additions = {
-        'pages/index/index': under('/assets/nest/').filter(name => !directNestImages.has(name)),
+        // WXML literals are collected by renderView. Owned birds can also supply these
+        // two fallback avatar paths at runtime in the HUD and the switcher.
+        'pages/index/index': ['/assets/nest/avatar.webp', '/assets/nest/osmanthus-preview.webp'],
         'pages/diary/diary': ['/assets/nest/avatar.webp', '/assets/nest/osmanthus-preview.webp'],
         'pages/profile/profile': ['/assets/nest/avatar.webp', '/assets/nest/osmanthus-preview.webp'],
         'pages/shop/shop': under('/assets/shop/banners/'),
         'pages/photo/photo': under('/pages/photo/assets/'),
         'pages/wardrobe/wardrobe': under('/pages/wardrobe/assets/'),
-        'custom-tab-bar/index': under('/assets/navigation/plush/'),
+        'custom-tab-bar/index': ossManifestPath ? [] : under('/assets/navigation/plush/'),
     };
     const routes = app.pages.concat((app.subpackages || app.subPackages || [])
         .flatMap(pkg => pkg.pages.map(page => pkg.root + '/' + page)));
@@ -261,6 +263,15 @@ function createCandidate(output, args) {
         const shop = route === SHOP_ROUTE && shopArtwork;
         const artwork = route === ADOPT_ROUTE ? ADOPT_ARTWORK : route === PHOTO_ROUTE ? PHOTO_ARTWORK : shop;
         const viewSource = all.get(view).toString('utf8');
+        if (route === 'custom-tab-bar/index' && ossManifestPath) {
+            // The compact bar renders PNGs. Alternate tabs obtain their visible plush
+            // icons from the tab definitions; let <image> request just the selected URLs.
+            const tabs = all.get(controller).toString('utf8').replace(
+                /(['"])(\/assets\/navigation\/plush\/[\w-]+\.webp)\1/g,
+                (_, quote, icon) => quote + ossMedia[icon].url + quote
+            );
+            all.set(controller, tabs);
+        }
         const converted = renderView(viewSource, view, files, artwork, shop);
         if (route === 'pages/index/index') {
             for (const name of directNestImages) {

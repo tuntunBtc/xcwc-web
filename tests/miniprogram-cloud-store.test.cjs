@@ -424,3 +424,57 @@ test('only a valid immediate action emits spark feedback; replay and date rollov
         });
     }
 });
+
+test('角色日记使用登录凭据和当前角色独立路由，零只实体鸟也能访问', async () => {
+    const f = fixture(), day = '2026-12-02';
+    assert.equal((await f.store.characterDiaryDay(P, day)).error, 'LOGIN_REQUIRED');
+    await ready(f, []);
+    const matched = [];
+    f.intercept((options, next) => {
+        if (!options.url.includes('character-diaries/')) return next(options);
+        matched.push(options);
+        return {statusCode: 200, data: {date: day, unreadCount: 1}};
+    });
+    await f.store.characterDiaryCalendar(P, day, day);
+    await f.store.characterDiaryDay(P, day);
+    await f.store.characterDiaryWrite(P, day, {kind:'letter',requestId:'abc',text:'嗨'});
+    await f.store.characterDiaryRead(P, day, Q);
+    assert.equal(matched.length, 4);
+    assert.ok(matched.every(req => req.header.Authorization === 'Bearer ' + A.repeat(2)));
+    assert.deepEqual(matched.map(req => [req.method, new URL(req.url).pathname.split(P)[1]]),
+        [['GET',''],['GET','/'+day],['POST','/'+day+'/entries'],['POST','/'+day+'/messages/'+Q+'/read']]);
+    assert.equal((await f.store.characterDiaryRead(P, day, '../bad')).error, 'INVALID_INPUT');
+});
+
+test('实体日记与计划的每个请求带同一绑定；未领养的计划读写继续按角色', async () => {
+    const f = fixture(), date = '2026-12-02';
+    await ready(f, []);
+    const calls = [];
+    f.intercept((req, next) => {
+        if (!req.url.includes('character-diaries/')) return next(req);
+        calls.push(req);
+        return {statusCode: 200, data: {}};
+    });
+    const analysis = {ownerRevision: 1, changes: []};
+    for (const petId of [Q, undefined]) {
+        await f.store.characterDiaryCalendar(P, date, date, petId);
+        await f.store.characterDiaryDay(P, date, petId);
+        await f.store.characterDiaryWrite(P, date, {kind: 'letter'}, petId);
+        await f.store.characterDiaryRead(P, date, A, petId);
+        await f.store.characterDiaryPlans(P, petId);
+        await f.store.characterDiaryPendingPlans(P, petId);
+        await f.store.characterDiaryApplyPlans(P, date, analysis, petId);
+        const requests = calls.splice(0);
+        assert.deepEqual(requests.map(req => new URL(req.url).searchParams.get('petId')), Array(7).fill(petId || null));
+        const cal = new URL(requests[0].url);
+        assert.equal(cal.searchParams.get('from'), date);
+        assert.equal(cal.searchParams.get('to'), date);
+        assert.deepEqual(requests.slice(-3).map(req => [req.method, new URL(req.url).pathname.split(P)[1]]),
+            [['GET','/plans'], ['GET','/plans/pending'], ['POST','/'+date+'/plans']]);
+        assert.deepEqual(requests.at(-1).data, analysis);
+    }
+    for (const invalid of ['', 'not-a-binding', Q + '&other=1']) {
+        assert.equal((await f.store.characterDiaryPlans(P, invalid)).error, 'INVALID_INPUT');
+    }
+    assert.equal(calls.length, 0);
+});

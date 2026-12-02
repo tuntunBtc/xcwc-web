@@ -1,0 +1,102 @@
+'use strict';
+
+const ai = require('../../utils/diary-ai');
+const store = require('../../utils/store');
+
+const generation = {
+    bird_line: 'birdDiary',
+    reply: 'ownerReply',
+    owner_message: 'ownerDiaryComment',
+};
+
+function active(page, day, account, attempt) {
+    return page.entryAttempt === attempt && page.diaryVisible && page.diary?.accountId === account && page.dayLoad?.key === day.key && page.isCharacterDiary(day.petId);
+}
+
+async function write(page, kind, letterId) {
+    const day = page.dayLoad;
+    const account = page.diary?.accountId;
+    if (!page.diaryVisible || !day?.entry || day.loading || day.error || !account || !page.isCharacterDiary(day.petId) || page.entryAttempt || page.noteAttempt || page.readAttempt) return;
+    const record = day.entry;
+    let source = '';
+    const fields = { kind };
+    if (kind === 'owner_text') fields.analyzePlans = true;
+    if (kind === 'reply') {
+        const letter = record.letters.find(item => item.id === letterId);
+        if (!letter || letter.reply) return;
+        fields.letterId = letter.id;
+        source = letter.text;
+    } else if (kind === 'owner_text' || kind === 'owner_message') {
+        source = kind === 'owner_text' ? page.data.paperDraft.trim() : record.ownerText;
+        if (!source) return;
+        fields.ownerRevision = kind === 'owner_text' ? page.editRevision : record.ownerRevision;
+    } else if (kind === 'bird_line') {
+        source = record.activities.map(item => item.text).filter(Boolean).join('\n');
+    } else return;
+    const key = JSON.stringify([account, day.key, fields, source]);
+    const attempt = {};
+    page.entryAttempt = attempt;
+    page.setData({ entryBusy: kind, entryFeedback: '' });
+    try {
+        let body = page.unsentEntries.get(key);
+        if (!body) {
+            const id = await store.diaryRequestId();
+            if (!active(page, day, account, attempt)) return;
+            if (!id.data?.requestId) throw new Error('暂时无法创建这次记录，请重试。');
+            let text = source;
+            if (generation[kind]) {
+                text = await ai.generateDiaryText(page.paperWx, {
+                    kind: generation[kind], birdName: page.data.birdName, text: source,
+                });
+            }
+            if (!active(page, day, account, attempt)) return;
+            body = { ...fields, requestId: id.data.requestId, text };
+            page.unsentEntries.set(key, body);
+        }
+        const result = await store.characterDiaryWrite(day.petId, day.date, body, day.bindingPetId);
+        if (!active(page, day, account, attempt)) return;
+        if (result.error) {
+            if (result.error === 'OWNER_REVISION_CONFLICT' || result.error === 'VERSION_CONFLICT') {
+                page.unsentEntries.delete(key);
+                await page.loadDay(day.petId, day.date, true);
+                if (kind === 'owner_text' && active(page, day, account, attempt)) {
+                    const latest = page.dayLoad.entry;
+                    if (latest && !page.dayLoad.error) {
+                        const replace = await new Promise(resolve => page.paperWx.showModal({
+                            title: '另一端已更新这篇日记', content: latest.ownerText,
+                            confirmText: '用我的稿', cancelText: '保留云稿',
+                            success: result => resolve(result.confirm === true), fail: () => resolve(false),
+                        }));
+                        if (!active(page, day, account, attempt)) return;
+                        if (!replace) { page.setData({ paperEditing: false, paperDraft: '', paperVisibleHeight: 0 }); return; }
+                        page.editRevision = latest.ownerRevision;
+                        throw new Error('已保留你的草稿，再点「好了」保存。');
+                    }
+                }
+                throw new Error('这篇日记已更新，请重新生成。');
+            }
+            if (result.error === 'LETTER_ALREADY_REPLIED') {
+                page.unsentEntries.delete(key);
+                await page.loadDay(day.petId, day.date, true);
+                throw new Error('这条留言已有回信，请拆信查看。');
+            }
+            throw new Error('暂时无法保存，点原按钮可重试。');
+        }
+        if (!page.acceptMutation(day, result.data)) throw new Error('保存结果暂未确认，请重试。');
+        page.unsentEntries.delete(key);
+        if (kind === 'owner_text') {
+            page.setData({ paperEditing: false, paperDraft: '', paperVisibleHeight: 0 });
+            page.syncDiaryPlans(true);
+        }
+    } catch (error) {
+        if (active(page, day, account, attempt)) page.setData({ entryFeedback: error.message || '这次没有写好，请重试。' });
+    } finally {
+        if (page.entryAttempt === attempt) {
+            page.entryAttempt = null;
+            page.setData({ entryBusy: '' });
+            if (page.diaryVisible) page.renderCalendar();
+        }
+    }
+}
+
+module.exports = { write };

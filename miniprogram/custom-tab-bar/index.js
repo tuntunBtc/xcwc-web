@@ -109,6 +109,16 @@ Component({
     },
 
     methods: {
+        settleNestNavIcon(event) {
+            if (!this.nestNavIcons) this.nestNavIcons = new Set();
+            this.nestNavIcons.add(event.currentTarget.dataset.icon);
+            const pages = getCurrentPages();
+            const page = pages[pages.length - 1];
+            if (page?.route === 'pages/index/index') page.scheduleNestWarmup?.();
+        },
+        nestNavReady() {
+            return this.nestNavIcons?.size === 2;
+        },
         openNestShop() {
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];

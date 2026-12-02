@@ -33,7 +33,7 @@ function updateContext(page) {
     const key = ownerKey(page, page.selectedDay);
     if (page.paperKey === key) return {};
     page.paperKey = key;
-    const row = stored(page, key);
+    const row = page.isCharacterDiary?.(page.currentBirdId) ? EMPTY : stored(page, key);
     return { ownerText: row.text, ownerMessage: row.note, paperEditing: false, paperDraft: '',
         paperPanel: '', paperVisibleHeight: 0, paperWarning: row.readFailed ? '本机日记暂时无法读取，请稍后重试。' : '' };
 }
@@ -58,7 +58,7 @@ function stopTurn(page) {
 }
 function blocked(page) {
     const d = page.data;
-    return d.calendarOpen || d.folioTurn || d.paperEditing || d.paperPanel || d.sendingNote || d.readingLetterId;
+    return d.calendarOpen || d.folioTurn || d.paperEditing || d.paperPanel || d.sendingNote || d.readingLetterId || d.entryBusy;
 }
 function sheetWidth(page) {
     return Math.max(120, (page.data.paperWidth || 375) * 0.876); // .folio-wrap has 6.2% margins.
@@ -105,7 +105,7 @@ function showBoundaryTip(page, text) {
 }
 function preparePeek(page, target) {
     const entry = page.calendarLoad?.days?.[target];
-    const preview = page.data.ownerFace ? stored(page, ownerKey(page, target)).text : entry?.text;
+    const preview = page.data.ownerFace ? (page.isCharacterDiary?.(page.currentBirdId) ? entry?.ownerText : stored(page, ownerKey(page, target)).text) : entry?.text;
     page.setData({
         peekDate: displayDate(target), peekText: preview || '',
         peekHint: emptyPaperHint(page, target), foldHint: emptyPaperHint(page),
@@ -211,6 +211,13 @@ const methods = {
     editPaper() {
         if (blocked(this) || this.data.paperFold || Date.now() < this.ignorePaperTapUntil || !this.data.ownerFace) return;
         if (!this.paperKey) return;
+        if (this.data.characterDiary) {
+            if (!this.dayLoad?.entry || this.dayLoad.loading || this.dayLoad.error) return;
+            this.editRevision = this.dayLoad.entry.ownerRevision;
+            this.setData({ paperEditing: true, paperDraft: this.dayLoad.entry.ownerText || '', entryFeedback: '' });
+            this.paperViewportAtEdit = this.data.paperViewport;
+            return;
+        }
         const row = stored(this, this.paperKey);
         if (row.readFailed) {
             this.setData({ paperWarning: '本机日记暂时无法读取，请稍后再试。' });
@@ -223,11 +230,12 @@ const methods = {
         if (this.data.paperEditing) this.setData({ paperDraft: event.detail.value });
     },
     cancelPaper() {
-        if (this.data.paperEditing) this.setData({ paperEditing: false, paperDraft: '', paperWarning: '', paperVisibleHeight: 0 });
+        if (this.data.paperEditing && !this.data.entryBusy) this.setData({ paperEditing: false, paperDraft: '', paperWarning: '', paperVisibleHeight: 0 });
     },
     savePaper() {
         const text = this.data.paperDraft.trim();
         if (!this.data.paperEditing || !text || !this.paperKey || this.paperKey !== ownerKey(this, this.selectedDay)) return;
+        if (this.data.characterDiary) return this.saveCharacterPaper();
         const previous = stored(this, this.paperKey);
         if (previous.readFailed) { this.setData({ paperWarning: '本机日记暂时无法读取，草稿已保留。' }); return; }
         const note = previous.text === text && previous.note ? previous.note : replyFor(text);

@@ -17,12 +17,14 @@ const ok = data => ({ error: null, data });
 const pet = { petId: 'pet-one', nickname: '小叽', birdCode: 'HZ-HY-0001' };
 const owner = userId => ({ userId, status: { signedIn: true }, petId: pet.petId, pets: [pet] });
 
-function harness(routes) {
+function harness(routes, options = {}, initialSnapshot = owner('account-one'), ai = {}) {
     let definition;
-    let snapshot = owner('account-one');
+    let snapshot = initialSnapshot;
+    let clock = now;
     let watch;
     const local = new Map();
     const wx = {
+        showModal: () => assert.fail('生成不应打开确认框'),
         getWindowInfo: () => ({ windowWidth: 375, statusBarHeight: 42 }),
         getMenuButtonBoundingClientRect: () => ({ left: 280, top: 45, height: 32 }),
         getStorageSync: key => local.get(key),
@@ -33,11 +35,15 @@ function harness(routes) {
         subscribe: callback => { watch = callback; return () => { watch = null; }; },
         ...routes,
     };
+    const characterNotebook = {};
+    vm.runInNewContext(fs.readFileSync(path.join(directory, 'character-notebook.js'), 'utf8'), {
+        require: name => name === '../../utils/diary-ai' ? ai : store, module: characterNotebook,
+    });
     vm.runInNewContext(source, {
         Page: value => { definition = value; },
-        require: name => name === './diary-data' ? diaryAccount :
+        require: name => name === './plan-sync' ? { sync() {} } : name === './character-notebook' ? characterNotebook.exports : name === './diary-data' ? diaryAccount :
             name === './notebook' ? require(path.join(directory, 'notebook.js')) : store,
-        Date: class extends Date { static now() { return now; } },
+        Date: class extends Date { static now() { return clock; } },
         setTimeout: () => 1,
         clearTimeout() {},
         wx,
@@ -47,10 +53,11 @@ function harness(routes) {
         data: { ...definition.data },
         setData: values => { Object.assign(page.data, values); },
     };
-    page.onLoad();
+    page.onLoad(options);
     page.onShow();
     return {
         page, local,
+        setClock(timestamp) { clock = timestamp; },
         switchAccount(id) { snapshot = owner(id); watch(); },
     };
 }
@@ -301,4 +308,218 @@ test('卷纸中段同时呈现平面、弯曲及覆回的背面，前后翻的�
         assert.ok(matrices.some(m => m[0] < -0.5));
     }
     page.onHide();
+});
+
+test('无领养的选鸟账号能手动生成、保存和拆信，保存重试不重复调用 AI', async () => {
+    const role = '8e70ab18e3505cf7b7f5eab41c17c8f8';
+    const login = { userId: 'u', status: { signedIn: true }, pets: [] };
+    const record = { date: today, ownerText: '', ownerRevision: 0, text: '', letters: [], ownerMessages: [], unreadCount: 0 };
+    const aiCalls = [], writes = [], reads = [];
+    let failOnce = true, idUnavailable = true;
+    const routes = {
+        async characterDiaryCalendar() { return ok({ today, days: [] }); },
+        async characterDiaryDay(id) { assert.equal(id, role); return ok(structuredClone(record)); },
+        async diaryRequestId() {
+            if (idUnavailable) { idUnavailable = false; return { error: 'ID_UNAVAILABLE' }; }
+            return ok({ requestId: 'request-' + (writes.length + 1) });
+        },
+        async characterDiaryWrite(id, date, body) {
+            assert.equal(id, role); assert.equal(date, today);
+            writes.push(body);
+            switch (body.kind) {
+                case 'bird_line':
+                    if (failOnce) { failOnce = false; return { error: 'NETWORK_ERROR' }; }
+                    record.text += body.text; break;
+                case 'owner_text':
+                    assert.equal(body.ownerRevision, record.ownerRevision);
+                    record.ownerText = body.text; record.ownerRevision++; break;
+                case 'letter':
+                    record.letters.push({ id: 'a', text: body.text, reply: null, readAt: null }); break;
+                case 'reply':
+                    record.letters[0].reply = body.text; record.unreadCount++; break;
+                case 'owner_message':
+                    assert.equal(body.ownerRevision, record.ownerRevision);
+                    record.ownerMessages.push({ id: 'b', text: body.text, readAt: null }); record.unreadCount++; break;
+                default: assert.fail(body.kind);
+            }
+            return ok(structuredClone(record));
+        },
+        async characterDiaryRead(id,date,message) {
+            reads.push(message);
+            (message === 'a' ? record.letters[0] : record.ownerMessages[0]).readAt = today;
+            record.unreadCount--;
+            return ok(structuredClone(record));
+        },
+    };
+    const ai = { async generateDiaryText(wx, input) { aiCalls.push(input); return '测试句子'; } };
+    const options = { characterId: role, birdName: '桂花鸟' };
+    const { page, local } = harness(routes, options, login, ai);
+    await settle();
+    assert.equal(page.data.birdName, '桂花鸟');
+    assert.equal(page.data.characterDiary, true);
+    assert.equal(page.data.mood, 'empty');
+    assert.deepEqual(Array.from(page.data.dates.find(item => item.key === today).markers), []);
+    assert.equal(aiCalls.length, 0);
+    await page.generateBirdLine();
+    assert.equal(aiCalls.length, 0);
+    assert.equal(writes.length, 0);
+    await Promise.all([page.generateBirdLine(), page.generateBirdLine()]);
+    assert.equal(writes.length, 1);
+    assert.match(page.data.entryFeedback, /重试/);
+    await page.generateBirdLine();
+    assert.equal(page.data.record.text, '测试句子');
+    assert.equal(writes[0].requestId, writes[1].requestId);
+    assert.equal(aiCalls.length, 1);
+    page.onNoteInput({ detail: { value: '想听你说说话。' } });
+    await page.onSendLetter();
+    assert.equal(page.data.letterUnread, 0);
+    await page.chooseLetterReply();
+    assert.equal(page.data.letterUnread, 1);
+    page.setData({ ownerFace: true });
+    page.editPaper();
+    page.onPaperInput({ detail: { value: '今天读了一本书。' } });
+    await page.savePaper();
+    assert.equal(page.data.ownerText, '今天读了一本书。');
+    assert.equal(local.size, 0);
+    await page.generateOwnerMessage();
+    assert.equal(page.data.ownerUnread, 1);
+    assert.deepEqual(aiCalls.map(item => [item.kind,item.text]), [
+        ['birdDiary',''], ['ownerReply','想听你说说话。'], ['ownerDiaryComment','今天读了一本书。'],
+    ]);
+    page.openPaperNote();
+    assert.equal(reads.length, 0);
+    await page.onLetter(event({letterId:'b'}));
+    assert.equal(page.data.ownerUnread, 0);
+    assert.equal(page.data.letterUnread, 1);
+    await page.onLetter(event({letterId:'a'}));
+    assert.equal(page.data.letterUnread, 0);
+    assert.equal(aiCalls.length, 3);
+});
+
+test('换账号、换鸟或翻日期后，迟到的腾讯生成结果不能写入新的页面或账号', async () => {
+    for (const change of ['account', 'bird', 'date']) {
+        const role = '8e70ab18e3505cf7b7f5eab41c17c8f8';
+        const data = date => ({ date, text: '', ownerText: '', ownerRevision: 0, letters: [], ownerMessages: [] });
+        let release, writes = 0;
+        const routes = {
+            async characterDiaryCalendar() { return ok({ today, days: [] }); },
+            async diaryCalendar() { return ok({ today, days: [] }); },
+            async diaryToday() { return ok(entry()); },
+            async characterDiaryDay(id, date) { return ok(data(date)); },
+            async diaryRequestId() { return ok({ requestId: 'late-result-test' }); },
+            async characterDiaryWrite() { writes++; return ok(data(today)); },
+        };
+        const { page, switchAccount } = harness(routes, { characterId: role, birdName: '桂花鸟' }, owner('account-one'),
+            { generateDiaryText: () => new Promise(resolve => { release = resolve; }) });
+        await settle();
+        const running = page.generateBirdLine();
+        await settle();
+        if (change === 'account') {
+            switchAccount('account-two'); switchAccount('account-one');
+        } else if (change === 'bird') {
+            page.onBirdChange({ detail: { value: 1 } });
+        } else page.chooseDay('2026-11-26');
+        release('迟到的内容'); await running; await settle();
+        assert.equal(writes, 0);
+        assert.equal(page.data.entryBusy, '');
+    }
+});
+
+test('小窝跳转兼容原始与已编码鸟名，未读深链定位对应日期和留言面', async () => {
+    const role = '8e70ab18e3505cf7b7f5eab41c17c8f8', date = '2026-11-26';
+    const routes = {
+        async characterDiaryDay(id, selected) {
+            assert.equal(id, role); assert.equal(selected, date);
+            return ok({ date, ownerText:'一页手账', ownerRevision:1, text:'', letters:[], ownerMessages:[{ id:'m',text:'嗨', readAt:null }] });
+        },
+        async characterDiaryCalendar() { return ok({today,days:[]}); },
+    };
+    for (const [param, expected] of [[encodeURIComponent('西湖小黄莺'),'西湖小黄莺'],['桂花鸟','桂花鸟'],['100%小鸟','100%小鸟'],['小鸟%E','小鸟%E']]) {
+        const {page} = harness(routes, {characterId:role, birdName:param, date, unread:'1'}, {userId:'u',status:{signedIn:true},pets:[]});
+        await settle();
+        assert.equal(page.data.birdName, expected); assert.equal(page.data.ownerFace, true);
+        assert.equal(page.data.ownerUnread, 1); assert.equal(page.data.selected, date);
+    }
+});
+
+test('小窝选中的绑定贯穿日历、信纸、留言和已读；原领养记录仍走旧接口', async () => {
+    const role = 'f'.repeat(32);
+    const bindings = ['a'.repeat(32), 'b'.repeat(32)];
+    const message = 'c'.repeat(32);
+    const pets = bindings.map((petId,i) => ({petId, characterId:role, nickname:'黄莺'+i}));
+    const snapshot = {userId:'account-one', status:{signedIn:true}, petId:bindings[0], pets};
+    for (const binding of [bindings[0], bindings[1], undefined]) {
+        const calls = [], legacy = [];
+        const data = {date:today, text:'', ownerText:binding || '免领养', ownerRevision:1, letters:[],
+            ownerMessages:[{id:message, text:'未读', readAt:null}]};
+        const {page} = harness({
+            async characterDiaryCalendar(id,from,to,petId) { calls.push(['calendar',id,petId]); return ok({today,days:[]}); },
+            async characterDiaryDay(id,date,petId) { calls.push(['day',id,petId]); return ok(data); },
+            async diaryRequestId() { return ok({requestId:'request-id'}); },
+            async characterDiaryWrite(id,date,body,petId) { calls.push(['letter',id,petId]); return ok(data); },
+            async characterDiaryRead(id,date,letterId,petId) { calls.push(['read',id,petId]); return ok(data); },
+            async diaryCalendar(petId) { legacy.push(petId); return ok({today,days:[]}); },
+            async diaryToday(petId) { legacy.push(petId); return ok(entry()); },
+        }, {characterId:role, birdName:'黄莺', petId:binding}, snapshot);
+        await settle();
+        assert.equal(page.currentCharacterPetId(), binding);
+        assert.equal(page.data.ownerText, binding || '免领养');
+        page.onNoteInput({detail:{value:'你好'}});
+        await page.onSendLetter();
+        await page.onLetter(event({letterId:message}));
+        for (const action of ['calendar','day','letter','read']) assert.ok(calls.some(call=>call[0]===action));
+        assert.ok(calls.every(([,id,petId])=>id===role && petId===binding));
+        page.onBirdChange({detail:{value:1}});
+        await settle();
+        assert.deepEqual(legacy,[bindings[0],bindings[0]]);
+        assert.equal(page.currentCharacterPetId(), undefined);
+        assert.equal(page.data.characterDiary, false);
+    }
+});
+
+test('北京时间跨零点时，正在写的日记与留言保存到原日期，空闲页面正常翻到今天', async () => {
+    const role = '8e70ab18e3505cf7b7f5eab41c17c8f8';
+    const nextDay = '2026-11-28';
+    const text = '这句话属于昨天。';
+    for (const kind of ['owner_text', 'letter', 'idle']) {
+        const writes = [];
+        let serverToday = today;
+        const empty = date => ({ date, ownerText: '', ownerRevision: 0, text: '', letters: [], ownerMessages: [] });
+        const {page, setClock} = harness({
+            async characterDiaryCalendar() { return ok({ today: serverToday, days: [] }); },
+            async characterDiaryDay(id, date) { return ok(empty(date)); },
+            async diaryRequestId() { return ok({ requestId: 'midnight-draft' }); },
+            async characterDiaryWrite(id, date, body) {
+                writes.push([id, date, body.kind, body.text]);
+                return ok(empty(date));
+            },
+        }, {characterId: role, birdName: '桂花鸟'}, owner('account-one'));
+        await settle();
+        setClock(Date.parse(today + 'T15:59:59Z'));
+        if (kind === 'owner_text') {
+            page.setData({ownerFace: true});
+            page.editPaper();
+            page.onPaperInput({ detail: { value: text } });
+        } else if (kind === 'letter') {
+            page.openPaperNote();
+            page.onNoteInput({ detail: { value: text } });
+        }
+        serverToday = nextDay;
+        setClock(Date.parse(today + 'T16:00:01Z'));
+        page.syncDiary();
+        await settle();
+        assert.equal(page.today, nextDay);
+        assert.equal(page.selectedDay, kind === 'idle' ? nextDay : today);
+        if (kind === 'idle') continue;
+        if (kind === 'owner_text') {
+            assert.equal(page.data.paperDraft, text);
+            await page.savePaper();
+        } else {
+            assert.equal(page.data.noteText, text);
+            await page.onSendLetter();
+        }
+        assert.deepEqual(writes, [[role, today, kind, text]]);
+        page.onToday();
+        assert.equal(page.selectedDay, nextDay);
+    }
 });

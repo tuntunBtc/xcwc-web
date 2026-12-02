@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
-test('OSS candidate maps dynamic nest icons and includes no packaged images', t => {
+function generateOssCandidate(t) {
     const root = path.resolve(__dirname, '..');
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'xcwh-oss-nest-'));
     t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
@@ -20,6 +20,11 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
         cwd: root, env: { ...process.env, XCWH_MINI_MEDIA_MANIFEST: path.join(media, 'manifest.json') },
     });
     const manifest = JSON.parse(fs.readFileSync(path.join(media, 'manifest.json'), 'utf8'));
+    return { manifest, candidate };
+}
+
+test('OSS candidate maps dynamic nest icons and includes no packaged images', t => {
+    const { manifest, candidate } = generateOssCandidate(t);
     const context = { module: { exports: {} } };
     vm.runInNewContext(fs.readFileSync(path.join(candidate, 'utils/nest-oss-icons.wxs'), 'utf8'), context);
     for (const key of ['hunger', 'water', 'mood', 'clean', 'supply', 'checkin', 'ar', 'video']) {
@@ -44,4 +49,21 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
         return entry.isDirectory() ? walk(name) : [name];
     });
     assert.deepEqual(walk(candidate).filter(name => /\.(?:png|jpe?g|webp|gif|svg|bin)$/i.test(name)), []);
+});
+
+test('nest and navigation startup only prepare images consumed by their current views', t => {
+    const { manifest, candidate } = generateOssCandidate(t);
+    const nest = fs.readFileSync(path.join(candidate, 'pages/index/index.js'), 'utf8');
+    const eagerNestImages = JSON.parse(nest.match(/\}\), (\[[^\n]*\])\)\);\s*$/)[1]);
+    assert.deepEqual(eagerNestImages, ['/assets/nest/avatar.webp', '/assets/nest/cloud.webp',
+        '/assets/nest/osmanthus-preview.webp', '/assets/nest/tools.webp']);
+    const tab = fs.readFileSync(path.join(candidate, 'custom-tab-bar/index.js'), 'utf8');
+    assert.match(tab, /\}, \[\]\)\);\s*$/);
+    const tabContext = { Component() {}, require: () => ({ component: definition => definition }) };
+    vm.runInNewContext(tab + '\nthis.tabs = TABS;', tabContext);
+    for (const item of tabContext.tabs) {
+        const page = item.pagePath === '/pages/index/index' ? 'home' : path.basename(item.pagePath);
+        assert.equal(item.icon, manifest['/assets/navigation/plush/nav-' + page + '-default.webp'].url);
+        assert.equal(item.activeIcon, manifest['/assets/navigation/plush/nav-' + page + '-active.webp'].url);
+    }
 });

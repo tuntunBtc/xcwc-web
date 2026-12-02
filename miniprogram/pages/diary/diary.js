@@ -3,6 +3,8 @@
 const store = require('../../utils/store');
 const diaryAccount = require('./diary-data');
 const notebook = require('./notebook');
+const characterNotebook = require('./character-notebook');
+const planSync = require('./plan-sync');
 
 // 按日试写需测试后端开放对应能力，当前版本仅开放已生成的图文样稿。
 const AI_PREVIEW_ENABLED = false;
@@ -30,6 +32,15 @@ function monthDate(date, offset, day = 1) {
     return result;
 }
 function shortDate(date) { return (date.getUTCMonth() + 1) + ' 月 ' + date.getUTCDate() + ' 日'; }
+
+function routeBirdName(value) {
+    if (typeof value !== 'string') return '小鸟';
+    let name = value;
+    if (/%[a-fA-F0-9]{2}/.test(value)) {
+        try { name = decodeURIComponent(value); } catch { /* Keep literal percent signs in a name. */ }
+    }
+    return name.trim().slice(0, 40) || '小鸟';
+}
 
 function validDate(key) {
     if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
@@ -105,6 +116,11 @@ Page({
 
     onLoad(options = {}) {
         this.paperWx = wx;
+        this.character = /^[a-f0-9]{32}$/.test(options.characterId || '') ? {
+            id: options.characterId, label: routeBirdName(options.birdName), bindingPetId: options.petId,
+        } : null;
+        this.unsentEntries = new Map();
+        this.openUnreadFace = options.unread === '1';
         this.ignorePaperTapUntil = 0;
         this.setData({ calendarOpen: options.view === 'calendar' });
         this.selectedDay = options.date;
@@ -115,6 +131,22 @@ Page({
         this.expandedLetterId = '';
         this.onResize();
     },
+
+    isCharacterDiary(id) { return !!this.character && this.character.id === id; },
+    syncDiaryPlans(afterSave) { return planSync.sync(this, afterSave === true); },
+    currentCharacterPetId() {
+        return this.isCharacterDiary(this.currentBirdId) ? this.character.bindingPetId : undefined;
+    },
+    generateBirdLine() { return characterNotebook.write(this, 'bird_line'); },
+    generateOwnerMessage() { return characterNotebook.write(this, 'owner_message'); },
+    chooseLetterReply() {
+        const pending = (this.dayLoad?.entry?.letters || []).filter(letter => !letter.reply);
+        if (!pending.length) { this.openPaperNote(); return; }
+        if (pending.length === 1) return characterNotebook.write(this, 'reply', pending[0].id);
+        this.openPaperNote();
+    },
+    generateLetterReply(event) { return characterNotebook.write(this, 'reply', event.currentTarget.dataset.letterId); },
+    saveCharacterPaper() { return characterNotebook.write(this, 'owner_text'); },
 
     toggleAiSample() {
         this.setData({ showAiSample: !this.data.showAiSample });
@@ -160,6 +192,7 @@ Page({
 
     stopDiarySync() {
         this.diaryVisible = false;
+        this.planJob = null;
         notebook.stopTurn(this);
         this.stopWatching?.();
         this.stopWatching = null;
@@ -177,7 +210,15 @@ Page({
 
     syncDiary(force = false) {
         const diary = diaryAccount(store.snapshot().data?.snapshot);
+        if (this.character && diary.accountId) {
+            diary.birds = [this.character, ...diary.birds.map(bird => ({ ...bird, label: bird.label + ' · 领养记录' }))];
+            diary.selectedBirdId = this.character.id;
+        }
         if (diary.accountId !== this.diary?.accountId) {
+            this.unsentEntries.clear();
+            this.planJob = null;
+            this.entryAttempt = null;
+            this.setData({ entryBusy: '', entryFeedback: '' });
             notebook.stopTurn(this);
             this.currentBirdId = '';
             this.expandedLetterId = '';
@@ -192,7 +233,10 @@ Page({
         this.diary = diary;
         const deviceDate = keyFor(new Date(Date.now() + SHANGHAI_OFFSET_MS));
         const today = this.serverDate?.deviceDate === deviceDate ? this.serverDate.date : deviceDate;
-        if (!validDate(this.selectedDay) || this.selectedDay > today || this.selectedDay === this.today) {
+        // Midnight advances the calendar, but an open draft or write belongs to its original date.
+        const keepWritingDate = this.data.paperEditing || this.entryAttempt || this.noteAttempt ||
+            this.noteDrafts.get(this.dayLoad?.key)?.text;
+        if (!validDate(this.selectedDay) || this.selectedDay > today || (this.selectedDay === this.today && !keepWritingDate)) {
             this.selectedDay = today;
         }
         this.today = today;
@@ -226,19 +270,22 @@ Page({
     },
 
     async loadCalendar(petId, from, to, force) {
-        const key = JSON.stringify([petId, from, to]);
+        const bindingPetId = this.isCharacterDiary(petId) ? this.character.bindingPetId : undefined;
+        const key = JSON.stringify([petId, bindingPetId, from, to]);
         const previous = this.calendarLoad?.key === key ? this.calendarLoad : null;
         if (previous && !force) return;
         const attempt = { key, days: previous?.days, error: '' };
         this.calendarLoad = attempt;
-        const result = await store.diaryCalendar(petId, from, to);
+        const result = await (this.isCharacterDiary(petId) ? store.characterDiaryCalendar(petId, from, to, bindingPetId) : store.diaryCalendar(petId, from, to));
         if (!this.diaryVisible || this.calendarLoad !== attempt) return;
         if (result.error || !Array.isArray(result.data?.days)) {
             attempt.error = diaryError(result.error);
         } else {
             attempt.days = Object.create(null);
             for (const row of result.data.days) {
-                if (validDate(row?.date) && row.date >= from && row.date <= to) attempt.days[row.date] = row;
+                if (validDate(row?.date) && row.date >= from && row.date <= to) {
+                    attempt.days[row.date] = this.isCharacterDiary(petId) ? { ...row, kind: 'home' } : row;
+                }
             }
             if (this.acceptServerDate(result.data.today)) return;
         }
@@ -254,25 +301,40 @@ Page({
     },
 
     async loadDay(petId, date, force) {
-        const key = JSON.stringify([petId, date]);
+        const character = this.isCharacterDiary(petId);
+        const bindingPetId = character ? this.character.bindingPetId : undefined;
+        const enteringBook = petId !== this.dayLoad?.petId || bindingPetId !== this.dayLoad?.bindingPetId;
+        const key = JSON.stringify([petId, bindingPetId, date]);
         const previous = this.dayLoad?.key === key ? this.dayLoad : null;
         if (previous && !force) return;
-        if (!previous) this.expandedLetterId = '';
-        const attempt = { key, petId, date, entry: previous?.entry, loading: true, error: '' };
+        if (!previous) { this.expandedLetterId = ''; this.setData({ entryFeedback: '', planNotice: '', planRetry: false }); }
+        const attempt = { key, petId, bindingPetId, date, entry: previous?.entry, loading: true, error: '' };
         this.dayLoad = attempt;
-        const generateToday = date === this.today;
-        const result = await (generateToday ? store.diaryToday(petId) : store.diaryDay(petId, date));
+        const generateToday = !character && date === this.today;
+        const result = await (character ? store.characterDiaryDay(petId, date, bindingPetId) : generateToday ? store.diaryToday(petId) : store.diaryDay(petId, date));
         if (!this.diaryVisible || this.dayLoad !== attempt) return;
         attempt.loading = false;
         if (generateToday && !result.error && result.data?.date !== date && this.acceptServerDate(result.data?.date)) return;
         if (result.error === 'DIARY_NOT_FOUND') attempt.entry = null;
         else if (result.error || !this.applyEntry(attempt, result.data)) attempt.error = diaryError(result.error);
         this.renderCalendar();
+        if (character && attempt.entry && !attempt.error && (force || enteringBook)) this.syncDiaryPlans();
     },
 
     applyEntry(day, entry) {
+        if (this.isCharacterDiary(day.petId)) {
+            if (entry?.date !== day.date || !Array.isArray(entry.ownerMessages) || !Number.isInteger(entry.ownerRevision)) return false;
+            const activities = entry.activities || [];
+            const hasRecord = entry.text || entry.ownerText || activities.length || entry.letters?.length || entry.ownerMessages.length;
+            entry = { ...entry, activities, kind: hasRecord ? 'home' : '', title: '小鸟日记' };
+        }
         if (entry?.date !== day.date || !Array.isArray(entry.activities) || !Array.isArray(entry.letters)) return false;
         day.entry = entry;
+        if (this.openUnreadFace && this.isCharacterDiary(day.petId)) {
+            this.openUnreadFace = false;
+            const ownerOnly = entry.ownerMessages.some(item => !item.readAt) && !entry.letters.some(item => item.reply && !item.readAt);
+            if (ownerOnly) this.setData({ ownerFace: true });
+        }
         if (this.currentBirdId === day.petId && this.calendarLoad?.days) this.calendarLoad.days[entry.date] = entry;
         return true;
     },
@@ -280,7 +342,7 @@ Page({
     acceptMutation(day, entry) {
         if (!this.applyEntry(day, entry)) return false;
         // 打开同一天时可能还有更早的读取请求，成功写入后用回执替换该请求。
-        if (this.dayLoad?.key === day.key) this.dayLoad = { ...day, entry, loading: false, error: '' };
+        if (this.dayLoad?.key === day.key) this.dayLoad = { ...day, entry: day.entry, loading: false, error: '' };
         if (this.diaryVisible && this.currentBirdId === day.petId) this.reloadCalendar();
         return true;
     },
@@ -323,7 +385,13 @@ Page({
         const storedAi = entry && this.aiDrafts.get(this.dayLoad.key);
         const ai = storedAi && storedAi.version === aiEntryVersion(entry) ? storedAi : null;
         this.setData({
-            ...notebook.updateContext(this), paperDate: notebook.displayDate(active),
+            ...notebook.updateContext(this),
+            characterDiary: this.isCharacterDiary(this.currentBirdId),
+            ...(this.isCharacterDiary(this.currentBirdId) ? { ownerText: entry?.ownerText || '', ownerMessage: '' } : {}),
+            ownerMessages: entry?.ownerMessages || [],
+            ownerUnread: (entry?.ownerMessages || []).filter(message => !message.readAt).length,
+            letterUnread: (entry?.letters || []).filter(letter => letter.reply && !letter.readAt).length,
+            paperDate: notebook.displayDate(active),
             aiWriting: Boolean(ai?.loading), aiText: ai?.text || '', aiFeedback: ai?.feedback || '',
             dates, selected: active, view: this.calendarView, periodLabel: monthly ? monthLabel : weekLabel,
             dateLabel: shortDate(day), weekday: '星期' + WEEK[(day.getUTCDay() + 6) % 7],
@@ -406,7 +474,7 @@ Page({
 
     async onSendLetter() {
         const day = this.dayLoad;
-        if (!day?.entry || this.noteAttempt || this.readAttempt) return;
+        if (!day?.entry || this.noteAttempt || this.readAttempt || this.entryAttempt) return;
         const draft = this.noteDrafts.get(day.key);
         const text = draft?.text.trim();
         if (!text) return;
@@ -424,7 +492,10 @@ Page({
                 }
                 draft.requestId = id.data.requestId;
             }
-            const result = await store.diaryWriteLetter(attempt.petId, day.date, draft.requestId, text);
+            const character = this.isCharacterDiary(attempt.petId);
+            const result = await (character
+                ? store.characterDiaryWrite(attempt.petId, day.date, { kind: 'letter', requestId: draft.requestId, text }, day.bindingPetId)
+                : store.diaryWriteLetter(attempt.petId, day.date, draft.requestId, text));
             if (this.noteAttempt !== attempt) return;
             if (result.error || !this.acceptMutation(day, result.data)) {
                 draft.failed = true;
@@ -432,8 +503,8 @@ Page({
                 if (result.error === 'IDEMPOTENCY_CONFLICT') delete draft.requestId;
                 return;
             }
-            this.noteDrafts.set(day.key, { text: '', feedback: '留言已送达，可以拆开小鸟的回信了。' });
-            if (this.diaryVisible && this.dayLoad?.key === day.key && this.data.paperPanel === 'compose') {
+            this.noteDrafts.set(day.key, { text: '', feedback: character ? '留言已送达。' : '留言已送达，可以拆开小鸟的回信了。' });
+            if (!character && this.diaryVisible && this.dayLoad?.key === day.key && this.data.paperPanel === 'compose') {
                 this.setData({ paperPanel: '', paperVisibleHeight: 0 });
                 wx.showToast?.({ title: '留言已送达', icon: 'success' });
             }
@@ -454,9 +525,10 @@ Page({
         const id = event.currentTarget.dataset.letterId;
         const day = this.dayLoad;
         const letter = day?.entry?.letters.find(item => item.id === id);
-        if (!letter?.reply || this.readAttempt || this.noteAttempt) return;
+        const ownerMessage = day?.entry?.ownerMessages?.find(item => item.id === id);
+        if ((!letter?.reply && !ownerMessage) || this.readAttempt || this.noteAttempt || this.entryAttempt) return;
         day.feedback = '';
-        if (this.expandedLetterId === id || letter.readAt) {
+        if (this.expandedLetterId === id || (letter || ownerMessage).readAt) {
             this.expandedLetterId = this.expandedLetterId === id ? '' : id;
             this.renderCalendar();
             return;
@@ -464,7 +536,8 @@ Page({
         const attempt = { day, id };
         this.readAttempt = attempt;
         this.renderCalendar();
-        const result = await store.diaryReadLetter(this.currentBirdId, day.date, id);
+        const result = await (this.isCharacterDiary(day.petId)
+            ? store.characterDiaryRead(day.petId, day.date, id, day.bindingPetId) : store.diaryReadLetter(day.petId, day.date, id));
         if (this.readAttempt !== attempt) return;
         this.readAttempt = null;
         if (result.error || !this.acceptMutation(day, result.data)) {

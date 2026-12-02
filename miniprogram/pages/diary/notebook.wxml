@@ -31,14 +31,14 @@
         bindtouchstart="paperStart" bindtouchmove="paperMove" bindtouchend="paperEnd" bindtouchcancel="paperCancel" bindtap="editPaper">
         <view class="folio-meta"><text>Tiny Type</text><text>Date　{{paperDate}}</text></view>
         <view class="folio-lines">
-          <textarea wx:if="{{paperEditing}}" id="notebook-owner-input" class="folio-input" value="{{paperDraft}}" maxlength="5000"
+          <textarea wx:if="{{paperEditing}}" id="notebook-owner-input" class="folio-input" value="{{paperDraft}}" disabled="{{!!entryBusy}}" maxlength="5000"
             placeholder="写下这一天……" placeholder-class="folio-placeholder" focus="{{paperEditing}}" adjust-position="{{false}}" bindkeyboardheightchange="paperKeyboard" bindinput="onPaperInput" />
           <text wx:elif="{{ownerFace && ownerText}}" class="folio-prose">{{ownerText}}</text>
-          <text wx:elif="{{!ownerFace && record}}" class="folio-prose">{{record.text}}</text>
+          <text wx:elif="{{!ownerFace && record.text}}" class="folio-prose">{{record.text}}</text>
           <view wx:else class="folio-empty">
             <text wx:if="{{!signedIn}}">回到小窝登录微信，就能打开你的小鸟日记。</text>
             <text wx:elif="{{!birdName}}">有了小鸟后，就能在这里写日记。</text>
-            <text wx:elif="{{ownerFace}}">轻点信纸，写下这一天</text>
+            <text wx:elif="{{ownerFace && !dayError && !dayLoading}}">轻点信纸，写下这一天</text>
             <text wx:elif="{{dayLoading}}">正在打开这一天的日记……</text>
             <button wx:elif="{{dayError}}" class="folio-link" catchtap="onRetryDiary">{{dayError}} 轻点重试</button>
             <text wx:else>这一天，小鸟没有留下日记。</text>
@@ -57,18 +57,27 @@
       </view>
     </view>
     <view wx:if="{{paperEditing}}" class="folio-edit-actions">
-      <text>仅保存在本机</text><button bindtap="cancelPaper">取消</button><button id="notebook-save" disabled="{{!paperDraft.length}}" bindtap="savePaper">好了</button>
+      <text>{{characterDiary ? '保存后，腾讯 AI 会读本篇日记，帮小鸟记住约定。' : '仅保存在本机'}}</text><button bindtap="cancelPaper">取消</button><button id="notebook-save" disabled="{{!paperDraft.length || !!entryBusy}}" loading="{{entryBusy === 'owner_text'}}" bindtap="savePaper">好了</button>
     </view>
     <view wx:else class="folio-tools">
       <button id="notebook-prev-day" class="folio-step-btn" data-step="-1" bindtap="paperStep" aria-label="翻到前一天">‹ 前一天</button>
       <button id="notebook-calendar" bindtap="openCalendar" aria-label="日历、旅行学习记录、回信及看船样稿">日历 · 记录</button>
       <button id="notebook-next-day" class="folio-step-btn {{noNextDay ? 'is-disabled' : ''}}" data-step="1" bindtap="paperStep" aria-label="翻到后一天">后一天 ›</button>
     </view>
+    <view wx:if="{{characterDiary && !paperEditing}}" class="folio-ai-buttons">
+      <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '生成中…' : '写一句日记'}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-letter-reply" class="folio-ai-action" disabled="{{!!entryBusy || !record || dayLoading || !!dayError}}" bindtap="chooseLetterReply"><text class="folio-ai-pill">{{entryBusy === 'reply' ? '回复中…' : '回复留言'}}</text></button>
+      <button wx:else id="generate-owner-message" class="folio-ai-action" disabled="{{!ownerText || !!entryBusy || dayLoading || !!dayError}}" bindtap="generateOwnerMessage"><text class="folio-ai-pill">{{entryBusy === 'owner_message' ? '生成中…' : '给我留言'}}</text></button>
+    </view>
+    <view wx:if="{{entryFeedback && !paperPanel}}" class="folio-warning" role="status">{{entryFeedback}}</view>
+    <view wx:if="{{characterDiary && ownerFace && planNotice && !paperEditing && !paperPanel}}" class="folio-warning" role="status">
+      <text>{{planNotice}}</text><button wx:if="{{planRetry}}" class="folio-link" bindtap="syncDiaryPlans">重新读一遍</button>
+    </view>
     <view wx:if="{{paperBoundaryTip}}" class="folio-boundary-tip" role="status">{{paperBoundaryTip}}</view>
     <view wx:if="{{paperWarning}}" class="folio-warning" role="status">{{paperWarning}}</view>
     <button wx:if="{{!paperEditing}}" id="notebook-note" class="folio-pill folio-note" bindtap="openPaperNote"
       aria-label="{{ownerFace ? '查看小鸟给我的留言' : '给小鸟留言'}}">
-      <image src="{{ownerFace ? './assets/notebook-bird-note.png' : './assets/notebook-owner-pen.png'}}" mode="aspectFit" /><text>留言</text>
+      <image src="{{ownerFace ? './assets/notebook-bird-note.png' : './assets/notebook-owner-pen.png'}}" mode="aspectFit" /><text>留言</text><text wx:if="{{ownerFace ? ownerUnread : letterUnread}}" class="folio-unread-count">{{ownerFace ? ownerUnread : letterUnread}}</text>
     </button>
     <view wx:if="{{folioTurn}}" class="folio-shade {{folioTurn}}" aria-hidden="true" />
   </view>
@@ -77,23 +86,36 @@
       <view class="folio-panel-head">
         <button aria-label="关闭" bindtap="closePaperPanel">×</button>
         <text>{{paperPanel === 'full' ? (ownerFace ? '我的日记' : '小鸟日记') : (ownerFace ? (birdName || '小鸟') + '给你的留言' : '给' + (birdName || '小鸟') + '留言')}}</text>
-        <button wx:if="{{paperPanel === 'compose' && record}}" id="notebook-send" disabled="{{!noteReady || sendingNote || !canSendNote}}" loading="{{sendingNote}}" bindtap="onSendLetter">好了</button>
+        <button wx:if="{{paperPanel === 'compose' && record}}" id="notebook-send" disabled="{{!noteReady || sendingNote || !canSendNote || !!entryBusy}}" loading="{{sendingNote}}" bindtap="onSendLetter">好了</button>
       </view>
       <scroll-view scroll-y class="folio-panel-body" enhanced show-scrollbar="{{false}}">
         <block wx:if="{{paperPanel === 'full'}}"><view class="folio-panel-date">{{paperDate}}</view><text class="folio-body-copy" selectable>{{ownerFace ? ownerText : record.text}}</text></block>
         <block wx:elif="{{paperPanel === 'read'}}">
           <view class="folio-panel-date">{{paperDate}}</view>
-          <text class="folio-body-copy" selectable>{{ownerMessage || '写好这一天的日记后，再来看看小鸟留给你的话吧。'}}</text>
+          <block wx:if="{{characterDiary}}">
+            <text wx:if="{{!ownerMessages.length}}" class="folio-body-copy">{{ownerText ? '还没有留言。' : '先写下这一天的日记吧。'}}</text>
+            <view wx:for="{{ownerMessages}}" wx:key="id" class="folio-history-note">
+              <button class="diary-retry" data-letter-id="{{item.id}}" bindtap="onLetter">{{item.readAt ? '查看留言' : '拆开留言 · 未读'}}</button>
+              <text wx:if="{{expandedLetterId === item.id}}" class="folio-body-copy" selectable>{{item.text}}</text>
+            </view>
+          </block>
+          <text wx:else class="folio-body-copy" selectable>{{ownerMessage || '写好这一天的日记后，再来看看小鸟留给你的话吧。'}}</text>
           <view wx:if="{{ownerMessage}}" class="folio-sign">—— {{birdName}}<text>本机试读留言</text></view>
         </block>
         <block wx:else>
           <block wx:if="{{record}}"><textarea id="notebook-note-input" class="folio-note-input" maxlength="500" value="{{noteText}}" disabled="{{sendingNote}}" focus="{{true}}" placeholder="有什么想跟我说的？" adjust-position="{{false}}" bindkeyboardheightchange="paperKeyboard" bindinput="onNoteInput" />
             <view class="folio-count">{{noteText.length}} / 500</view>
             <view wx:if="{{noteFeedback}}" class="folio-panel-date" role="status">{{noteFeedback}}</view>
-            <view wx:for="{{letters}}" wx:key="id" class="folio-history-note">{{item.text}}</view>
+            <view wx:for="{{letters}}" wx:key="id" class="folio-history-note">
+              <text>{{item.text}}</text>
+              <button wx:if="{{item.reply}}" class="diary-retry" data-letter-id="{{item.id}}" bindtap="onLetter">{{item.readAt ? '查看回信' : '拆开回信 · 未读'}}</button>
+              <button wx:elif="{{characterDiary}}" class="diary-retry" data-letter-id="{{item.id}}" disabled="{{!!entryBusy || sendingNote || !!readingLetterId}}" bindtap="generateLetterReply">{{entryBusy === 'reply' ? '正在写回信…' : '请小鸟回复'}}</button>
+              <text wx:if="{{item.reply && expandedLetterId === item.id}}" class="folio-body-copy" selectable>{{item.reply}}</text>
+            </view>
           </block>
           <view wx:else class="folio-body-copy">{{!signedIn ? '回到小窝登录微信后，可以给自己的小鸟留言。' : dayError ? dayError : dayLoading ? '正在打开小鸟日记……' : '这天还没有小鸟日记，日记写好后就能给它留言。'}}</view>
         </block>
+        <view wx:if="{{entryFeedback || dayFeedback}}" class="folio-panel-date" role="status">{{entryFeedback || dayFeedback}}</view>
       </scroll-view>
     </view>
   </view>

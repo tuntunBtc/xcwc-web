@@ -80,3 +80,23 @@
 .folio-shade.out-owner,.folio-shade.out-bird{animation:folio-dark .32s ease-in both;}.folio-shade.in-owner,.folio-shade.in-bird{animation:folio-light .32s ease-out both;}
 @keyframes folio-dark{from{opacity:0}to{opacity:.68}}@keyframes folio-light{from{opacity:.68}to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.folio-surface.out-owner,.folio-surface.in-owner,.folio-surface.out-bird,.folio-surface.in-bird{animation:none;}.folio-shade,.folio-curl-stage{display:none;}.folio-paper-lifted{opacity:1;}}
+
+.folio-ai-buttons {
+  position:absolute;left:6.2%;bottom:calc(env(safe-area-inset-bottom) + 8vh);
+  display:flex;align-items:center;gap:10rpx;min-height:78rpx;
+}
+.folio-frame .folio-ai-action {
+  box-sizing:border-box;height:calc(48rpx + 26px);margin:-13px 0;padding:13px 0;
+  font-size:23rpx;
+}
+.folio-ai-pill {
+  display:block;box-sizing:border-box;padding:0 16rpx;height:48rpx;line-height:46rpx;
+  color:#fff;background:rgba(38,37,35,.68);border:1rpx solid rgba(255,255,255,.45);border-radius:28rpx;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+}
+.folio-frame .folio-ai-action[disabled] .folio-ai-pill{color:rgba(255,255,255,.72);}
+.folio-frame #notebook-note {overflow:visible;}
+.folio-note .folio-unread-count {
+  position:absolute;right:-4rpx;top:-8rpx;min-width:28rpx;padding:0 4rpx;border:0;
+  color:white;background:#b32d38;border-radius:100rpx;text-align:center;font:bold 20rpx/30rpx sans-serif;
+}

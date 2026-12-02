@@ -7,6 +7,7 @@ const tabBar = require('../../utils/tab-bar');
 const rules = require('../../utils/nest-rules');
 const nestLayout = require('../../utils/nest-layout');
 const nestShop = require('./nest-shop');
+const nestCatalog = require('./nest-catalog');
 const mediaBase = require('../../utils/corgi-media-base');
 const nestInteractions = require('../../utils/nest-interactions');
 const nestFoot = require('../../utils/nest-foot');
@@ -19,6 +20,8 @@ const { ORIOLE_AVATAR, birdAvatar, isOriole, isOsmanthus } = require('../../util
 const OSMANTHUS_LEGACY_NORMAL = '/ccff4d24b61965127a42f0e6a2921e1a.png';
 const BACKGROUND_LABELS = ['暖阳卧室', '桂花鸟小屋', '当前配置', '紫色桂花鸟小屋', '紫色小窝·近景地毯'];
 const STATUS_REFRESH_MS = 30000;
+// The unadopted nest opens on the published 桂花鸟 character.
+const DEFAULT_DIARY_BIRD = { characterId: '8e70ab18e3505cf7b7f5eab41c17c8f8', name: '桂花鸟' };
 const DIARY_FADE_MS = 900;
 const DIARY_LOAD_TIMEOUT_MS = 45000;
 const HAPPY_ART = '/assets/nest/emotion-happy.webp';
@@ -90,6 +93,8 @@ const CORGI_JOBS = [
 
 Page(cloudUI.page({
     ...nestShop,
+    ...require('./nest-warmup'),
+    ...nestCatalog,
     data: {
         corgiCategory: 'actions',
         corgiActions: CORGI_ACTIONS,
@@ -143,6 +148,8 @@ Page(cloudUI.page({
         historyLoading: false,
         fixtureMode: config.USE_LOCAL_FIXTURE,
         testBirdAdoption: TEST_ADOPTIONS.length > 0,
+        diaryUnread: 0,
+        diaryUnreadDate: '',
         testAdoptions: TEST_ADOPTIONS.map(({ key, name }) => ({ key, name })),
         avatar: ORIOLE_AVATAR,
         ledger: [],
@@ -509,7 +516,7 @@ Page(cloudUI.page({
         const advanced = hasTime && (prevTime === null || currentTime > prevTime + 0.01 || wrapped);
         if (!firstFrame && !advanced) return;
         if (hasTime) this.corgiLastCurrentTime = currentTime;
-        if (firstFrame) this.setData({ corgiPlaying: true });
+        if (firstFrame) this.setData({ corgiPlaying: true }, () => this.scheduleNestWarmup());
         if (clip.loop || this.data.osmanthusBackdropActive) {
             this.armCorgiWatchdog(token, clip.loop ? CORGI_LOOP_STALL_MS : CORGI_CLIP_STALL_MS);
         } else {
@@ -633,30 +640,11 @@ Page(cloudUI.page({
         });
     },
 
-    loadPreviewBirds() {
-        if (!this.data.canPreviewBirds || this.loadingPreviewBirds || !config.API_BASE) return;
-        this.loadingPreviewBirds = true;
-        wx.request({
-            url: config.API_BASE + '/content',
-            success: response => {
-                const roles = response.data?.content?.characters;
-                if (!Array.isArray(roles)) return this.showToast('小鸟配置暂时无法读取');
-                const birds = roles.filter(role => role.adoptionEnabled && role.id && role.name).map(role => ({
-                    characterId: role.id, petId: 'preview-' + role.id, name: role.name,
-                    avatar: require('../../utils/api-root').assetUrl('/bird/v1/content/assets/' + role.brand?.coverAssetId),
-                }));
-                if (!this.nestUnloaded) this.setData({ previewChoices: birds });
-            },
-            fail: () => this.showToast('小鸟配置暂时无法读取'),
-            complete: () => { this.loadingPreviewBirds = false; },
-        });
-    },
-
     setPreviewBird(event) {
-        if (!this.data.canPreviewBirds) return;
         const bird = this.data.previewChoices?.find(item => item.characterId === event.currentTarget.dataset.id);
         if (!bird) return;
         this.dismissSheet();
+        this.previewDiaryUser = store.status().userId || '';
         this.setData({ previewBird: bird, osmanthusBackdropActive: true });
         this.refresh();
     },
@@ -684,6 +672,11 @@ Page(cloudUI.page({
         this.refresh();
     },
 
+    onReady() {
+        this.nestRendered = true;
+        this.scheduleNestWarmup();
+    },
+
     onResize() {
         this.updateLayout();
     },
@@ -695,6 +688,7 @@ Page(cloudUI.page({
     },
 
     onShow() {
+        this.diaryBadgeRefreshAt = 0;
         this.birdSleepAnchorAt = Date.now();
         this.refresh();
         if (this.data.osmanthusBackdropActive) this.showBirdClip(this.data.corgiAction);
@@ -709,6 +703,7 @@ Page(cloudUI.page({
     },
 
     onHide() {
+        this.stopNestWarmup();
         this.finishNestShop();
         this.stopCorgiScene();
         this.birdGesture = null;
@@ -724,6 +719,7 @@ Page(cloudUI.page({
     },
 
     onUnload() {
+        this.stopNestWarmup();
         this.finishNestShop();
         this.stopCorgiScene();
         this.stopDiaryVideo();
@@ -779,11 +775,18 @@ Page(cloudUI.page({
 
     // 单次 setData 只提交展示字段，不把整个状态对象塞进视图层（E-02）。
     refresh() {
-        if (this.data.previewBird && this.data.canPreviewBirds) {
+        this.scheduleNestWarmup();
+        const userId = store.status().userId || '';
+        if (this.data.previewBird && this.previewDiaryUser && this.previewDiaryUser !== userId) {
+            this.setData({ previewBird: null });
+        }
+        this.syncDiaryBadge();
+        if (config.DEVICE_SANDBOX_TEST !== true) this.syncNestLoginPrompt();
+        if (this.data.previewBird) {
+            this.previewDiaryUser = userId;
             this.syncNestBindings(this.data.previewBird, this.data.previewBird.avatar);
             return;
         }
-        if (config.DEVICE_SANDBOX_TEST !== true) this.syncNestLoginPrompt();
         const result = store.snapshot();
         const s = result.data ? result.data.snapshot : null;
         if (!s) {
@@ -1152,10 +1155,51 @@ Page(cloudUI.page({
     },
 
     // ---------- 右侧工具 ----------
+    selectedDiaryBird() {
+        if (this.data.previewBird) return this.data.previewBird;
+        const s = store.snapshot().data?.snapshot;
+        const pet = s?.pets?.find(item => item.petId === s.petId);
+        return pet || DEFAULT_DIARY_BIRD;
+    },
+
+    syncDiaryBadge() {
+        if (!this.cloudVisible) return;
+        const user = store.status().userId;
+        const bird = user ? this.selectedDiaryBird() : null;
+        const role = bird?.characterId;
+        const petId = this.data.previewBird ? undefined : bird?.petId;
+        const key = role ? [this.cloudView, user, role, petId].join('|') : '';
+        if (this.diaryBadgeKey !== key) {
+            this.diaryBadgeKey = key;
+            this.diaryBadgeRefreshAt = 0;
+            if (this.data.diaryUnread) this.setData({ diaryUnread: 0, diaryUnreadDate: '' });
+        }
+        if (!key || Date.now() < this.diaryBadgeRefreshAt) return;
+        this.diaryBadgeRefreshAt = Date.now() + STATUS_REFRESH_MS;
+        const request = {};
+        this.diaryBadgeRequest = request;
+        const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+        store.characterDiaryCalendar(role, today, today, petId).then(result => {
+            if (!this.cloudVisible || this.diaryBadgeRequest !== request || this.diaryBadgeKey !== key || !result.data || result.error) return;
+            this.setData({ diaryUnread: result.data.unreadCount || 0, diaryUnreadDate: result.data.unreadDate || '' });
+        });
+    },
+
     async onTool(event) {
         const key = event.currentTarget.dataset.key;
         if (key === 'diary') {
-            this.openToolPage('/pages/diary/diary', '日记暂时打不开，请重试');
+            const bird = this.selectedDiaryBird();
+            const params = [];
+            if (bird.characterId) {
+                params.push('characterId=' + encodeURIComponent(bird.characterId),
+                    'birdName=' + encodeURIComponent(bird.name || bird.nickname || '小鸟'));
+                if (bird.petId && !this.data.previewBird) params.push('petId=' + encodeURIComponent(bird.petId));
+                if (this.data.diaryUnread && this.data.diaryUnreadDate) {
+                    params.push('date=' + encodeURIComponent(this.data.diaryUnreadDate), 'unread=1');
+                }
+            }
+            const url = '/pages/diary/diary' + (params.length ? '?' + params.join('&') : '');
+            this.openToolPage(url, '日记暂时打不开，请重试');
             return;
         }
         if (key === 'clean') {
@@ -1313,6 +1357,7 @@ Page(cloudUI.page({
         this.finishNestShop();
         const hadSheet = !!this.data.sheet || !!this.corgiPausedBySheet;
         this.setData({ sheet: null, motionPaused: false, ...extra }, () => {
+            this.scheduleNestWarmup();
             if (hadSheet && this.cloudVisible && !this.data.sheet && this.data.corgiClips.length) {
                 this.playCorgiVideo();
             }
@@ -1413,8 +1458,8 @@ Page(cloudUI.page({
     },
 
     onSwitch() {
-        this.loadPreviewBirds();
         this.openSheet({ type: 'switch', title: '今天，想陪谁？' });
+        this.loadPreviewBirds();
     },
 
     onOpenSpark() {

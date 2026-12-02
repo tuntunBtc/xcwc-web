@@ -405,11 +405,22 @@ function createCloudStore(platform, config) {
         } catch (e) { return failure(e); }
     }
     async function diaryRequest(petId, resource, method = 'GET', body = null) {
-        const c = ctx();
         if (!signedIn()) return { error: 'LOGIN_REQUIRED' };
         if (!data.items.some(pet => pet.petId === petId)) return { error: 'PET_NOT_FOUND' };
+        return authenticatedDiary('/me/pets/' + petId + '/diary' + resource, method, body);
+    }
+    function characterDiary(characterId, resource, method = 'GET', body = null, petId) {
+        if (!/^[a-f0-9]{32}$/.test(characterId) || (petId !== undefined && !/^[a-f0-9]{32}$/.test(petId))) {
+            return Promise.resolve({ error: 'INVALID_INPUT' });
+        }
+        if (petId !== undefined) resource += (resource.includes('?') ? '&' : '?') + 'petId=' + petId;
+        return authenticatedDiary('/me/character-diaries/' + characterId + resource, method, body);
+    }
+    async function authenticatedDiary(path, method, body) {
+        if (!signedIn()) return { error: 'LOGIN_REQUIRED' };
+        const c = ctx();
         try {
-            const result = await request('/me/pets/' + petId + '/diary' + resource, method, body, c);
+            const result = await request(path, method, body, c);
             guard(c);
             return { error: null, data: result };
         } catch (error) {
@@ -459,6 +470,18 @@ function createCloudStore(platform, config) {
     return {
         snapshot, status, refresh, resume, recover, history, selectPet, loginWithWechat, loginWithPhone, logoutWechat, reset, setOnline,
         diaryCalendar, diaryDay, diaryAiPreview, diaryRequestId, diaryWriteLetter, diaryReadLetter,
+        characterDiaryCalendar: (id, from, to, petId) => dateOnly(from) && dateOnly(to)
+            ? characterDiary(id, '?from=' + from + '&to=' + to, 'GET', null, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
+        characterDiaryDay: (id, date, petId) => dateOnly(date)
+            ? characterDiary(id, '/' + date, 'GET', null, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
+        characterDiaryWrite: (id, date, body, petId) => dateOnly(date)
+            ? characterDiary(id, '/' + date + '/entries', 'POST', body, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
+        characterDiaryRead: (id, date, messageId, petId) => dateOnly(date) && /^[a-f0-9]{32}$/.test(messageId)
+            ? characterDiary(id, '/' + date + '/messages/' + messageId + '/read', 'POST', null, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
+        characterDiaryPlans: (id, petId) => characterDiary(id, '/plans', 'GET', null, petId),
+        characterDiaryPendingPlans: (id, petId) => characterDiary(id, '/plans/pending', 'GET', null, petId),
+        characterDiaryApplyPlans: (id, sourceDate, body, petId) => dateOnly(sourceDate)
+            ? characterDiary(id, '/' + sourceDate + '/plans', 'POST', body, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
         diaryToday: petId => diaryRequest(petId, '/today', 'POST'),
         subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
         readWechatSignedIn: signedIn, getToken: () => session && session.token || '',

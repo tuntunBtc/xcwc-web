@@ -28,6 +28,19 @@ function setTabCovered(page, covered) {
 }
 
 module.exports = {
+    async warmNestShopCovers(warm) {
+        if (!collection.loadShopCovers) return;
+        for (const product of shelves[0].products.slice(0, 3)) {
+            if (this.catalogWarmup !== warm || !this.cloudVisible || this.data.sheet ||
+                (this.nestCanWarm && !this.nestCanWarm())) break;
+            // The release loader coalesces each immutable cover with a simultaneous user request.
+            try {
+                const loaded = await collection.loadShopCovers([product]);
+                if (!loaded.includes(product.id)) break;
+            } catch { break; }
+        }
+    },
+
     openNestShop() {
         if (!this.cloudVisible || this.data.sheet) return;
         if (this.data.corgiMenuOpen) this.setCorgiMenu(false);

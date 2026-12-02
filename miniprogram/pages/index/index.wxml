@@ -1,5 +1,5 @@
-<image wx:if="{{osmanthusBackdropActive}}" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
-<image wx:else class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+<image wx:if="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
+<image wx:else bindload="settleNestImage" data-preload-slot="poster" data-src="{{corgiPoster}}" class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player" class="page-scene corgi-player {{corgiPlaying ? 'is-playing' : ''}}"
     style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" data-token="{{item.token}}" src="{{item.url}}"
     muted="{{!!candidateUrl || !!sheet || item.sound === false}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
@@ -13,19 +13,19 @@
     <!-- 顶部 HUD：头像 / 名字 / 城市 / 火花 / 切换 / 叽分钱包 -->
     <view class="hud" style="top:{{layout.hudTop}}rpx;left:{{layout.hudLeft}}rpx;right:{{layout.hudRight}}rpx">
         <view class="identity" bindtap="onSwitch" hover-class="ui-hover">
-            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch"><image src="{{previewBird ? previewBird.avatar : hasBird && avatar ? avatar : (osmanthusBackdropActive ? defaultOsmanthusAvatar : corgiPoster)}}" mode="aspectFit"></image></view>
+            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch"><image data-preload-slot="avatar" bindload="settleNestImage" binderror="settleNestImage" src="{{previewBird ? previewBird.avatar : hasBird && avatar ? avatar : (osmanthusBackdropActive ? defaultOsmanthusAvatar : corgiPoster)}}" mode="aspectFit"></image></view>
             <view class="identity-text" catchtap="onRename">
                 <view class="name"><text class="name-text">{{previewBird ? previewBird.name : hasBird ? displayName : (osmanthusBackdropActive ? '桂花鸟' : '柯基')}}</text><text class="pen">✎</text></view>
                 <text class="place">{{placeText}}</text>
             </view>
             <view class="companion spark-entry" role="button" aria-label="{{'陪伴火花，' + sparkDisplay.badge}}" catchtap="onOpenSpark" hover-class="ui-hover">
-                <image class="spark-icon" src="{{sparkDisplay.dim ? '/assets/nest/line-icons/spark-dim.png' : '/assets/nest/line-icons/spark-active.png'}}" mode="aspectFit" aria-hidden="true"></image>
+                <image data-preload-slot="spark" bindload="settleNestImage" binderror="settleNestImage" class="spark-icon" src="{{sparkDisplay.dim ? '/assets/nest/line-icons/spark-dim.png' : '/assets/nest/line-icons/spark-active.png'}}" mode="aspectFit" aria-hidden="true"></image>
                 <text class="companion-text">{{sparkDisplay.badge}}</text>
             </view>
             <text class="switch">›</text>
         </view>
         <view class="wallet" bindtap="onWallet" hover-class="ui-hover">
-            <image class="feather-clip" src="/assets/nest/line-icons/feather.png" mode="aspectFit"></image>
+            <image data-preload-slot="points" bindload="settleNestImage" binderror="settleNestImage" class="feather-clip" src="/assets/nest/line-icons/feather.png" mode="aspectFit"></image>
             <view class="wallet-num"><text class="points">{{points}}</text><text class="unit">叽分</text></view>
             <text class="wallet-plus">＋</text>
         </view>
@@ -35,7 +35,7 @@
     <view class="status {{osmanthusBackdropActive ? 'bird-pass-through' : ''}}" style="top:{{layout.statusTop}}rpx">
         <view class="stat" wx:for="{{stats}}" wx:key="key">
             <view class="stat-line">
-                <image class="stat-icon-clip" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
+                <image data-preload-slot="{{item.key}}" bindload="settleNestImage" binderror="settleNestImage" class="stat-icon-clip" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
                 <text class="stat-label">{{item.label}}</text>
                 <text class="stat-value">{{item.text}}</text>
             </view>
@@ -49,13 +49,13 @@
                 <view class="diary-ring ring-one"></view><view class="diary-ring ring-two"></view><view class="diary-ring ring-three"></view>
                 <view class="diary-line line-one"></view><view class="diary-line line-two"></view>
             </view>
-            <image wx:elif="{{item.key === 'supply' || item.key === 'checkin' || item.key === 'ar' || item.key === 'video'}}" class="tool-prop-clip" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
+            <image wx:elif="{{item.key === 'supply' || item.key === 'checkin' || item.key === 'ar' || item.key === 'video'}}" class="tool-prop-clip" data-preload-slot="{{item.key}}" bindload="settleNestImage" binderror="settleNestImage" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
             <block wx:else>
                 <image class="tex-bg" src="/assets/nest/cloud.webp" mode="scaleToFill"></image>
                 <view class="clip tool-prop-clip"><image class="sprite {{item.propClass}}" src="/assets/nest/tools.webp" mode="scaleToFill"></image></view>
                 <text class="tool-label">{{item.label}}</text>
             </block>
-            <view wx:if="{{item.key === 'supply' && hasBird && !supplyClaimed}}" class="tool-dot"></view>
+            <view wx:if="{{(item.key === 'supply' && hasBird && !supplyClaimed) || (item.key === 'diary' && diaryUnread > 0)}}" class="tool-dot"></view>
         </view>
         <view wx:if="{{canPreviewBirds}}" class="tool candidate-toggle" catchtap="cycleCandidateBackground" hover-class="tool-hover" aria-role="button" aria-label="切换背景{{candidateUrl ? ' '+candidateNumber+'/'+candidateCount : ''}}">
             <view class="landscape-icon" aria-hidden="true"><view class="landscape-sun"></view><view class="landscape-hill"></view></view>
@@ -256,7 +256,7 @@
 
             <block wx:if="{{sheet.type === 'switch'}}">
                 <scroll-view scroll-y="true" style="max-height:420rpx">
-                    <view wx:if="{{canPreviewBirds}}" wx:for="{{previewChoices}}" wx:key="characterId" class="bird-choice {{item.characterId === previewBird.characterId ? 'is-current' : ''}}" data-id="{{item.characterId}}" catchtap="setPreviewBird">
+                    <view wx:for="{{previewChoices}}" wx:key="characterId" class="bird-choice {{item.characterId === previewBird.characterId ? 'is-current' : ''}}" data-id="{{item.characterId}}" catchtap="setPreviewBird">
                         <image src="{{item.avatar}}" mode="aspectFit"></image>
                         <view class="choice-info"><text class="choice-name">{{item.name}}</text><view class="choice-status">{{item.characterId === previewBird.characterId ? '当前陪伴' : '免领养切换'}}</view></view>
                     </view>
