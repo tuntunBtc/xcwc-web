@@ -332,6 +332,12 @@
             <!-- Keep both scroll axes mounted while reading a detail. -->
             <scroll-view id="nest-shop-list" class="nest-store-scroll {{shopDetail ? 'nest-store-underlay' : ''}}" aria-hidden="{{!!shopDetail}}" scroll-y="{{true}}" show-scrollbar="{{false}}">
                 <view class="nest-store-padding">
+                    <text wx:if="{{shopCatalogState === 'loading'}}" role="status">正在读取商品…</text>
+                    <text wx:if="{{shopCatalogState === 'empty'}}" role="status">暂无在售商品</text>
+                    <view wx:if="{{shopCatalogState === 'fallback' || shopCatalogState === 'error'}}" role="status">
+                        <text>{{shopCatalogState === 'fallback' ? '实时目录暂不可用，显示备用目录。' : '商品目录暂不可用。'}}</text>
+                        <button size="mini" catchtap="loadNestShopCatalog">重新加载商品</button>
+                    </view>
                     <view wx:for="{{shopShelves}}" wx:for-item="shelf" wx:key="code" class="nest-goods-shelf">
                         <view class="nest-city-head"><text class="nest-city-label">{{shelf.city}}限定</text>
                             <button wx:if="{{shelf.products.length > 3}}" class="nest-city-count" id="nest-shop-next-{{shelf.code}}" data-code="{{shelf.code}}" catchtap="nextNestShopItems" aria-label="翻看更多{{shelf.city}}小鸟">共 {{shelf.products.length}} 款 ›</button>
@@ -362,6 +368,9 @@
                         <button wx:elif="{{shopFailed[shopDetail.id]}}" class="nest-image-retry" data-id="{{shopDetail.id}}" catchtap="retryNestShopImage">重试图片</button>
                     </view>
                     <view class="nest-detail-copy"><text class="nest-detail-name">{{shopDetail.name}}</text><text>{{shopDetail.city}}限定 · {{shopDetail.remark}}</text><text class="nest-detail-price">{{shopDetail.priceText}}</text></view>
+                    <view wx:if="{{shopDetail.managedDescription && shopDetail.managedDescription !== shopDetail.remark}}" class="nest-detail-copy"><text>{{shopDetail.managedDescription}}</text></view>
+                    <image wx:if="{{shopDetail.detailImage && !shopDetailImageFailed}}" src="{{shopDetail.detailImage}}" mode="widthFix" style="display:block;width:100%"
+                        lazy-load="{{true}}" data-id="{{shopDetail.id}}" binderror="onNestShopDetailImageError"></image>
                     <button id="nest-shop-detail-toggle" class="nest-detail-toggle" data-id="{{shopDetail.id}}" catchtap="toggleNestShopProduct">{{shopSelected[shopDetail.id] ? '已加入购物车 · 移出' : '加入购物车'}}</button>
                 </view>
             </scroll-view>

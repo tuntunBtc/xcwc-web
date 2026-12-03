@@ -100,7 +100,12 @@ def build(dist):
     # srcdoc has about:srcdoc location; the parent forwards only the requested initial page, never credentials.
     frame = frame.replace("if(new URLSearchParams(location.search).get('page')==='photo')s.page='photo';", "if(window.openai?.widgetState?.privateContent?.initialCheckin)s.page='photo';")
     frame = frame.replace('</head>', '<style data-xcwc-route="photo">' + checkin_css + '</style></head>',1)
-    frame = frame.replace('img-src blob: data:', 'img-src __XCWC_ASSET_ORIGIN__ blob: data:',1)
+    shop_image_sources = ' '.join(
+        f'https://{host}/{path}/'
+        for host in ('assets.xinchengip.com', 'bird.xinchengip.com', 'api.xinchengip.com')
+        for path in ('assets', 'bird/v1/oss/uploads', 'test/bird/v1/oss/uploads')
+    )
+    frame = frame.replace('img-src blob: data:', f'img-src __XCWC_ASSET_ORIGIN__ {shop_image_sources} blob: data:',1)
     # Confirmed shop V1.0: native route module with isolated styles and shared app state.
     shop_root = ROOT / 'src/shop'
     shop_product_source = (shop_root/'products.js').read_text(encoding='utf-8')

@@ -107,8 +107,13 @@
             </view>
         </view>
 
-        <view wx:if="{{emptyVisible}}" class="shop-status">该城市暂无商品，去看看其他城市的小鸟吧。</view>
-        <view wx:if="{{emptyVisible}}" class="shop-retry" bindtap="handleClearCity"><text class="retry-text">查看全部城市</text></view>
+        <view wx:if="{{catalogState === 'loading'}}" class="shop-status" role="status">正在读取商品…</view>
+        <view wx:if="{{catalogState === 'fallback' || catalogState === 'error'}}" class="shop-retry" role="status">
+            <view class="shop-status">{{catalogState === 'fallback' ? '实时目录暂不可用，显示备用目录。' : '商品目录暂不可用。'}}</view>
+            <button class="retry-text" bindtap="loadCatalog">重新加载商品</button>
+        </view>
+        <view wx:if="{{emptyVisible}}" class="shop-status">{{cityIndex ? '该城市暂无商品，去看看其他城市的小鸟吧。' : '暂无在售商品'}}</view>
+        <view wx:if="{{emptyVisible && cityIndex}}" class="shop-retry" bindtap="handleClearCity"><text class="retry-text">查看全部城市</text></view>
         <view wx:if="{{coversFailed}}" class="shop-retry">
             <view class="shop-status" role="status">部分商品图片暂时无法加载，可继续浏览。</view>
             <button class="retry-text cover-retry" disabled="{{coversLoading}}" bindtap="loadProductCovers">{{coversLoading ? '正在重试…' : '重试商品图片'}}</button>
@@ -156,6 +161,8 @@
                         <text class="detail-price">{{detail.priceText}}</text>
                         <view class="detail-divider"></view>
                         <text class="detail-desc">{{detail.description}}</text>
+                        <image wx:if="{{detail.detailImage && !detailImageFailed}}" src="{{detail.detailImage}}" mode="widthFix" style="display:block;width:100%"
+                            lazy-load="{{true}}" data-id="{{detail.id}}" binderror="handleDetailImageError"></image>
                         <text class="detail-note">商品价格与库存以实际售卖页面为准。当前小程序不提供站内下单、支付与订单，也不因浏览或加购发放鸟蛋。</text>
                         <view class="detail-text-head" bindtap="handleTextToggle">
                             <text>商品文字信息</text>

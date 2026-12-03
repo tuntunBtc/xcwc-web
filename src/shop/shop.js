@@ -13,15 +13,20 @@ async function mountShop(){
  const button=(text,action,className='secondary',id)=>{const b=node('button',className,text);b.type='button';b.dataset.shopAction=action;if(id)b.dataset.id=id;return b};
  const icon=name=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS(svg.namespaceURI,'use');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','22');svg.setAttribute('height','22');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('aria-hidden','true');use.setAttribute('href','#'+name);svg.append(use);return svg};
  const money=value=>'¥'+Number(value).toLocaleString('zh-CN',{minimumFractionDigits:0,maximumFractionDigits:2});
- function assetUrl(value){
+ function assetUrl(value,productImage=false){
   if(typeof value!=='string')throw Error('商品图片地址缺失');
   const url=new URL(value,'__XCWC_ASSET_ORIGIN__');
-  if(url.origin!=='__XCWC_ASSET_ORIGIN__'||!url.pathname.startsWith('/assets/'))throw Error('商品图片地址无效');
+  if(url.origin==='__XCWC_ASSET_ORIGIN__'&&url.pathname.startsWith('/assets/'))return url.href;
+  const trustedShopImage=productImage&&url.protocol==='https:'&&
+   ['assets.xinchengip.com','bird.xinchengip.com','api.xinchengip.com'].includes(url.hostname)&&
+   !url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&
+   /^\/(?:assets\/[a-zA-Z0-9_./-]+|(?:test\/)?bird\/v1\/oss\/uploads\/[0-9a-f]{32})\.(?:png|jpe?g|webp|avif)$/.test(url.pathname);
+  if(!trustedShopImage)throw Error('商品图片地址无效');
   return url.href;
  }
  function product(raw){
   if(!raw||typeof raw.id!=='string'||!idPattern.test(raw.id)||typeof raw.title!=='string'||!raw.title.trim()||typeof raw.price!=='number'||!Number.isFinite(raw.price)||raw.price<0)throw Error('商品资料格式不正确');
-  return {...raw,coverImageUrl:assetUrl(raw.coverImageUrl),detailImageUrl:raw.detailImageUrl?assetUrl(raw.detailImageUrl):null};
+  return {...raw,coverImageUrl:assetUrl(raw.coverImageUrl,true),detailImageUrl:raw.detailImageUrl?assetUrl(raw.detailImageUrl,true):null};
  }
  function picture(src,alt,className,eager=false,manager=deferredMedia){const im=node('img',className);im.alt=alt;im.onerror=()=>{im.classList.add('image-failed');im.alt='图片暂时无法显示'};manager.image(im,src,{eager,priority:eager&&className==='slide'?'high':'auto'});return im}
  function croppedPicture(src,alt,className,crop,eager=false,manager=deferredMedia){
@@ -115,7 +120,7 @@ async function mountShop(){
    const im=croppedPicture(b.detailImageUrl,b.title+'完整商品详情','detail-image',b.detailCrop,true,panelMedia),add=button('', 'add','detail-add-btn detail-hotspot',id),art=node('div','detail-art'),image=im.querySelector('img');
    if(!cached)imageStatus.prepend(croppedPicture(b.coverImageUrl,b.title,'added-image',b.coverCrop,true,panelMedia));
    imageStatus.querySelector('p').textContent='正在读取商品图片…';
-   detailRetailPrice(im,b);
+   if(new URL(b.detailImageUrl).origin==='__XCWC_ASSET_ORIGIN__')detailRetailPrice(im,b);
    const area=b.cartHotspot||{left:.08,top:.87,width:.84,height:.08};
    if(!['left','top','width','height'].every(k=>Number.isFinite(area[k]))||area.left<0||area.top<0||area.width<=0||area.height<=0||area.left+area.width>1||area.top+area.height>1)throw Error('商品加购区域配置无效');
    Object.assign(add.style,{left:area.left*100+'%',top:area.top*100+'%',width:area.width*100+'%',height:area.height*100+'%'});

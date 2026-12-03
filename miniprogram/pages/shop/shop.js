@@ -1,22 +1,15 @@
 'use strict';
 
 const catalog = require('../../utils/catalog');
+const shopCatalog = require('../../utils/shop-catalog');
 const safeArea = require('../../utils/safe-area');
 const shopLayout = require('../../utils/shop-layout');
 const tabBar = require('../../utils/tab-bar');
 const cartStorage = require('../../utils/cart-storage');
 const collectionMedia = require('../../utils/collection-media');
 
-// 与网页端 src/shop/shop.js 的状态机对齐：品牌条角标、加购/已加购、购物车、
-// 排序与城市筛选、详情浮层与文字信息、规则说明、轮播暂停/圆点、toast。
-// 📌 本分支口径：只做「本机购物车」，不联网、不跳淘宝、不站内下单/支付、
-// 不产生订单或鸟蛋；购物车只保存在本机，清除缓存即丢失。
-// 商品文字与价格来自 xcwh-api 现行目录快照；详情长图含旧价与「加入购物车」
-// 画面且 17 张合计 3.1MB，主包放不下，详情浮层改用动态封面 + 动态价格。
-const PRODUCTS = catalog.PRODUCTS.slice();
+// 读取运营目录，购物车继续仅保存在本机。
 const BANNERS = catalog.BANNERS.slice();
-const CITIES = catalog.CITIES.slice();
-const CITY_NAMES = CITIES.map(function (item) { return item.name; });
 const CART_LIMIT = cartStorage.LIMIT;
 
 function sortBy(list, sort) {
@@ -35,13 +28,6 @@ function sortLabel(sort) {
     if (sort === 'priceAsc') return '价格 ↑';
     if (sort === 'priceDesc') return '价格 ↓';
     return '价格 ↕';
-}
-
-function findProduct(id) {
-    for (let i = 0; i < PRODUCTS.length; i += 1) {
-        if (PRODUCTS[i].id === id) return PRODUCTS[i];
-    }
-    return null;
 }
 
 Page({
@@ -66,12 +52,13 @@ Page({
         carouselPaused: false,
         visibleProducts: [],
         total: 0,
-        cityNames: CITY_NAMES,
+        cityNames: ['全部城市'],
         cityIndex: 0,
         cityLabel: '全部城市',
         sort: 'default',
         sortLabel: '价格 ↕',
         emptyVisible: false,
+        catalogState: '',
         cartCount: 0,
         cartItems: [],
         cartReadFailed: false,
@@ -80,6 +67,7 @@ Page({
         panelTitle: '',
         detail: null,
         detailTextOpen: false,
+        detailImageFailed: false,
         addedAlready: false,
         toastVisible: false,
         toastText: '',
@@ -89,8 +77,7 @@ Page({
         this.cartIds = [];
         this.listScrollTop = 0;
         this.onResize();
-        this.syncCart();
-        this.applyFilter();
+        this.applyCatalog(shopCatalog.configured() ? shopCatalog.snapshot([], 'loading') : shopCatalog.local());
     },
 
     onResize() {
@@ -122,7 +109,8 @@ Page({
         this.shopVisible = true;
         // 自定义 tabBar 选中态由全站组件自校正，这里只做轻量同步（E-07）。
         tabBar.syncSelected(this, 2);
-        this.loadProductCovers();
+        if (shopCatalog.configured()) this.loadCatalog();
+        else this.loadProductCovers();
         this.syncCart();
     },
 
@@ -138,26 +126,75 @@ Page({
         this.clearToast();
     },
 
+    async loadCatalog() {
+        if (this.catalogPending) return;
+        this.catalogPending = true;
+        this.setData({ catalogState: 'loading', emptyVisible: false });
+        try {
+            const snapshot = await shopCatalog.read();
+            if (!this.shopUnloaded) this.applyCatalog(snapshot);
+        } catch {
+            if (!this.shopUnloaded) this.applyCatalog(shopCatalog.snapshot([], 'error'));
+        } finally {
+            this.catalogPending = false;
+        }
+    },
+
+    applyCatalog(snapshot) {
+        const previous = this.catalogSnapshot;
+        const previousCity = previous?.cities[this.data.cityIndex]?.code;
+        const preserved = Math.max(0, snapshot.cities.findIndex(city => city.code === previousCity));
+        const readyCovers = {};
+        const coverAttempts = { ...this.data.coverAttempts };
+        for (const product of snapshot.products) {
+            const oldProduct = previous?.byId.get(product.id);
+            if (oldProduct?.cover === product.cover && this.data.readyCovers[product.id]) readyCovers[product.id] = true;
+            if (oldProduct && oldProduct.cover !== product.cover) coverAttempts[product.id] = (coverAttempts[product.id] || 0) + 1;
+        }
+        this.catalogSnapshot = snapshot;
+        this.setData({
+            catalogState: snapshot.state, cityNames: snapshot.cities.map(city => city.name),
+            cityIndex: preserved, cityLabel: snapshot.cities[preserved].name,
+            readyCovers, coverAttempts, coversReady: false, coversFailed: false,
+        });
+        if (this.data.detail) {
+            const current = snapshot.byId.get(this.data.detail.id);
+            if (!current) this.handleClose();
+            else this.setData({ detail: { ...current, added: this.cartIds.includes(current.id) }, detailImageFailed: false });
+        }
+        this.syncCart();
+        this.setData({ cartItems: this.buildCartItems() });
+        this.applyFilter();
+        this.loadProductCovers();
+    },
+
     prepareProductCovers(products) {
         return collectionMedia.load().then(media => media ? products.map(item => item.id) : []);
     },
 
     loadProductCovers() {
         if (!this.shopVisible || this.shopCoversPending || this.data.coversReady) return;
-        const missing = PRODUCTS.filter(item => item.cover && !this.data.readyCovers[item.id]);
+        const snapshot = this.catalogSnapshot;
+        const missing = snapshot.products.filter(item => item.cover && !this.data.readyCovers[item.id]);
         if (!missing.length) return;
         this.setData({ coversLoading: true });
-        this.shopCoversPending = Promise.resolve().then(() => this.prepareProductCovers(missing)).catch(() => []).then(loaded => {
+        const local = missing.filter(item => !shopCatalog.isRemoteCover(item));
+        const remote = missing.filter(shopCatalog.isRemoteCover).map(item => item.id);
+        this.shopCoversPending = Promise.resolve().then(() => local.length ? this.prepareProductCovers(local) : []).catch(() => []).then(loaded => {
             this.shopCoversPending = null;
             if (this.shopUnloaded) return;
+            if (this.catalogSnapshot !== snapshot) {
+                this.setData({ coversLoading: false });
+                return this.loadProductCovers();
+            }
             if (!loaded) {
                 this.setData({ coversLoading: false });
                 // 等轮播期间离页而跳过的任务，在再次可见时继续加载。
                 return this.shopVisible ? this.loadProductCovers() : undefined;
             }
             const readyCovers = Object.assign({}, this.data.readyCovers);
-            loaded.forEach(id => { readyCovers[id] = true; });
-            const coversReady = PRODUCTS.every(item => !item.cover || readyCovers[item.id]);
+            loaded.concat(remote).forEach(id => { readyCovers[id] = true; });
+            const coversReady = snapshot.products.every(item => !item.cover || readyCovers[item.id]);
             this.setData({ readyCovers, coversReady, coversFailed: !coversReady, coversLoading: false });
         });
         return this.shopCoversPending;
@@ -177,10 +214,11 @@ Page({
 
     // ---- 列表与筛选 ----------------------------------------------------
     applyFilter() {
-        const city = CITIES[this.data.cityIndex] || CITIES[0];
+        const { products, cities, state } = this.catalogSnapshot;
+        const city = cities[this.data.cityIndex] || cities[0];
         const code = city.code;
         const cart = this.cartIds || [];
-        const picked = code ? PRODUCTS.filter(function (item) { return item.cityCode === code; }) : PRODUCTS.slice();
+        const picked = code ? products.filter(function (item) { return item.cityCode === code; }) : products;
         const visible = sortBy(picked, this.data.sort).map(function (item, index) {
             return Object.assign({}, item, {
                 isLeft: index % 2 === 0,
@@ -190,7 +228,7 @@ Page({
         this.setData({
             visibleProducts: visible,
             total: visible.length,
-            emptyVisible: visible.length === 0,
+            emptyVisible: visible.length === 0 && state !== 'loading' && state !== 'error',
         });
     },
 
@@ -208,19 +246,19 @@ Page({
 
     handleCityChange(event) {
         const value = Number(event.detail.value);
-        const index = Number.isInteger(value) && value >= 0 && value < CITY_NAMES.length ? value : 0;
-        this.setData({ cityIndex: index, cityLabel: CITY_NAMES[index] });
+        const index = Number.isInteger(value) && value >= 0 && value < this.data.cityNames.length ? value : 0;
+        this.setData({ cityIndex: index, cityLabel: this.data.cityNames[index] });
         this.applyFilter();
     },
 
     handleClearCity() {
-        this.setData({ cityIndex: 0, cityLabel: CITY_NAMES[0] });
+        this.setData({ cityIndex: 0, cityLabel: this.data.cityNames[0] });
         this.applyFilter();
     },
 
     // ---- 详情浮层 ------------------------------------------------------
     handleOpen(event) {
-        const product = findProduct(event.currentTarget.dataset.id);
+        const product = this.catalogSnapshot.byId.get(event.currentTarget.dataset.id);
         if (!product) return;
         const detail = Object.assign({}, product, {
             added: (this.cartIds || []).indexOf(product.id) >= 0,
@@ -231,6 +269,7 @@ Page({
             panelTitle: product.title,
             detail: detail,
             detailTextOpen: false,
+            detailImageFailed: false,
         });
     },
 
@@ -238,11 +277,15 @@ Page({
         this.setData({ detailTextOpen: !this.data.detailTextOpen });
     },
 
+    handleDetailImageError(event) {
+        if (this.data.detail?.id === event.currentTarget.dataset.id) this.setData({ detailImageFailed: true });
+    },
+
     // ---- 本机购物车 ----------------------------------------------------
     syncCart() {
         let next;
         try {
-            next = cartStorage.normalize(cartStorage.read(), PRODUCTS);
+            next = cartStorage.normalize(cartStorage.read(), this.catalogSnapshot.products);
         } catch (error) {
             if (!this.data.cartReadFailed) this.setData({ cartReadFailed: true });
             return false;
@@ -280,14 +323,14 @@ Page({
         const ids = this.cartIds || [];
         const items = [];
         for (let i = 0; i < ids.length; i += 1) {
-            const product = findProduct(ids[i]);
+            const product = this.catalogSnapshot.byId.get(ids[i]);
             if (product) items.push(product);
         }
         return items;
     },
 
     addToCart(id) {
-        const product = findProduct(id);
+        const product = this.catalogSnapshot.byId.get(id);
         if (!product) return;
         if (this.data.cartReadFailed && !this.syncCart()) {
             this.toast('本机存储不可用，加购未保存');

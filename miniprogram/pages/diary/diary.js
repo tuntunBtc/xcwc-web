@@ -396,7 +396,8 @@ Page({
             dates, selected: active, view: this.calendarView, periodLabel: monthly ? monthLabel : weekLabel,
             dateLabel: shortDate(day), weekday: '星期' + WEEK[(day.getUTCDay() + 6) % 7],
             isToday: active === this.today, signedIn: Boolean(this.diary.accountId),
-            birdOptions: birds.map(item => ({ label: item.label })),
+            birdOptions: birds.map(item => ({ label: item.label })).concat(
+                this.character?.bindingPetId ? [{ label: '原角色手账' }] : []),
             birdIndex: Math.max(0, index), birdName: bird?.label || '', avatar: bird?.avatar || '',
             mood: entry?.mood || 'empty', moodLabel: MOOD[entry?.mood] || '',
             record: entry || null, activities, kindLabel, letters: entry?.letters || [],
@@ -419,7 +420,14 @@ Page({
     },
 
     onBirdChange(event) {
-        const bird = this.diary.birds[Number(event.detail.value)];
+        const index = Number(event.detail.value);
+        if (this.character?.bindingPetId && index === this.diary.birds.length) {
+            const { id, label } = this.character;
+            wx.navigateTo({ url: '/pages/diary/diary?characterId=' + encodeURIComponent(id) +
+                '&birdName=' + encodeURIComponent(label) + '&date=' + encodeURIComponent(this.selectedDay) });
+            return;
+        }
+        const bird = this.diary.birds[index];
         if (!bird) return;
         this.currentBirdId = bird.id;
         this.loadVisibleDiary();

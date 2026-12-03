@@ -469,6 +469,18 @@ test('小窝选中的绑定贯穿日历、信纸、留言和已读；原领养�
         await page.onLetter(event({letterId:message}));
         for (const action of ['calendar','day','letter','read']) assert.ok(calls.some(call=>call[0]===action));
         assert.ok(calls.every(([,id,petId])=>id===role && petId===binding));
+        const historyIndex = page.data.birdOptions.findIndex(option => option.label === '原角色手账');
+        if (binding) {
+            assert.ok(historyIndex >= 0);
+            let route;
+            page.paperWx.navigateTo = options => { route = new URL(options.url, 'https://example.test'); };
+            page.onBirdChange({detail:{value: historyIndex}});
+            assert.equal(route.searchParams.get('characterId'), role);
+            assert.equal(route.searchParams.has('petId'), false);
+            assert.equal(route.searchParams.get('date'), today);
+        } else {
+            assert.equal(historyIndex, -1);
+        }
         page.onBirdChange({detail:{value:1}});
         await settle();
         assert.deepEqual(legacy,[bindings[0],bindings[0]]);
