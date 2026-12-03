@@ -1159,7 +1159,8 @@ Page(cloudUI.page({
         if (this.data.previewBird) return this.data.previewBird;
         const s = store.snapshot().data?.snapshot;
         const pet = s?.pets?.find(item => item.petId === s.petId);
-        return pet || DEFAULT_DIARY_BIRD;
+        if (!pet) return DEFAULT_DIARY_BIRD;
+        return { ...pet, characterId: pet.diaryCharacterId || pet.characterId };
     },
 
     syncDiaryBadge() {

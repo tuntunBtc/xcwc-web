@@ -121,3 +121,30 @@ test('原播放按钮仍然打开视频页', async () => {
     await tapTool(page, 'video');
     assert.equal(navigation[0].url, '/pages/nest-video/nest-video');
 });
+
+test('实体鸟停用、移除或更换 IP 映射时，小窝仍按原手账查未读并打开同一本日记', async () => {
+    const original = 'a'.repeat(32), replacement = 'b'.repeat(32), petId = 'c'.repeat(32);
+    for (const [active, characterId] of [[false, original], [false, null], [true, replacement]]) {
+        const pet = { petId, nickname: '我的小鸟', active, characterId, diaryCharacterId: original };
+        const calls = [];
+        const { page, navigation } = harness({
+            status: () => ({ userId: 'owner' }),
+            snapshot: () => ({ data: { snapshot: { petId, pets: [pet] } } }),
+            characterDiaryCalendar: async (role, from, to, binding) => {
+                calls.push([role, binding]);
+                return { data: { unreadCount: 1, unreadDate: '2026-12-02' } };
+            },
+        });
+        page.cloudVisible = true;
+        page.setData = changes => Object.assign(page.data, changes);
+        page.syncDiaryBadge();
+        await Promise.resolve();
+        await tapTool(page, 'diary');
+        const route = new URL(navigation[0].url, 'https://example.com').searchParams;
+        assert.deepEqual(calls, [[original, petId]]);
+        assert.equal(route.get('characterId'), original);
+        assert.equal(route.get('petId'), petId);
+        assert.equal(route.get('date'), '2026-12-02');
+        assert.equal(pet.characterId, characterId);
+    }
+});
