@@ -105,6 +105,7 @@
           <view class="diary-kicker">{{kindLabel}}</view>
         </view>
         <view class="diary-card-title">{{record.title}}</view>
+        <view wx:if="{{characterDiary && record.text}}" class="ai-gen-inline">AI生成</view>
         <view class="diary-copy">{{record.text}}</view>
         <view wx:for="{{activities}}" wx:key="key" class="diary-activity" data-kind="{{item.kind}}">
           <view class="diary-activity-type day-mark-{{item.kind}}">{{item.label}}</view>
@@ -170,7 +171,7 @@
           </view>
           <view class="reply-action">{{expandedLetterId === item.id ? '收起' : readingLetterId === item.id ? '拆信中…' : '拆信'}}</view>
         </button>
-        <view wx:if="{{expandedLetterId === item.id}}" class="reply-body">{{item.reply}}</view>
+        <view wx:if="{{expandedLetterId === item.id}}" class="reply-body"><view wx:if="{{characterDiary}}" class="ai-gen-inline ai-gen-inline-inbody">AI生成</view>{{item.reply}}</view>
       </view>
     </view>
   </scroll-view>

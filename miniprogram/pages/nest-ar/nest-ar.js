@@ -314,22 +314,17 @@ Page({
 
     photoActions() {
         if (!this.data.placed || this.capturing) return;
-        this.holdForOverlay();
-        wx.showActionSheet({
-            itemList: ['保存到相册', '分享截图'],
-            success: ({ tapIndex }) => { this.overlayDeadline = 0; return this.capture(tapIndex === 0 ? 'album' : 'share'); },
-            fail: () => { this.overlayDeadline = 0; },
-        });
+        return this.capture('album');
     },
 
-    async capture(action = 'share') {
+    async capture(action = 'album') {
         if (!this.data.placed || this.capturing) return;
         this.capturing = true;
         this.holdForOverlay();
         let error;
         try {
             const scene = this.selectComponent('#bird-xr');
-            const success = action === 'album' ? await scene?.savePhoto() : await scene?.capture();
+            const success = await scene?.savePhoto();
             if (!success) throw new Error('当前场景无法拍照');
         } catch (failure) {
             error = failure || new Error('当前场景无法拍照');
@@ -402,10 +397,5 @@ Page({
 
     goBack() {
         wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/index/index' }) });
-    },
-
-    onShareAppMessage() {
-        this.holdForOverlay();
-        return { title: '把桂花鸟放到你的桌上', path: '/pages/nest-ar/nest-ar' };
     },
 });

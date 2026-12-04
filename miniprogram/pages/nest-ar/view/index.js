@@ -286,12 +286,6 @@ Component({
             transform.scale.setValue(scale, scale, scale);
             return true;
         },
-        async capture() {
-            const share = this.scene?.share;
-            if (!share?.supported) return false;
-            await share.captureToFriends({ fileType: 'jpg', quality: 0.9 });
-            return true;
-        },
         async savePhoto() {
             const share = this.scene?.share;
             if (!share?.supported || typeof share.captureToLocalPath !== 'function'

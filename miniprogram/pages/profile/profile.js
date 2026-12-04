@@ -18,7 +18,7 @@ function formatLedgerTime(at) {
     const d = new Date(at + BEIJING_OFFSET_MS);
     return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 19).replace('T', ' ') : '';
 }
-const POINTS_RULES = '初见礼每账号一次 +5；摸摸每天最多 +10 叽分、奖励间隔 30 秒。没有奖励仍可陪伴。合照不发云端叽分，步数奖励暂未开放。';
+const POINTS_RULES = '初见礼每账号一次 +5；摸摸每天最多 +10 叽分、奖励间隔 30 秒。没有奖励仍可陪伴。合照不发云端叽分，步数补给可从小窝右侧入口领取。';
 const RESET_DESC = '只清除当前账号的云端展示缓存，随后可从服务端重新恢复。合照、旧体验记录、云端存档与权益均保留。';
 
 function closedSheets() {

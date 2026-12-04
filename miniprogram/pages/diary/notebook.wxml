@@ -20,7 +20,9 @@
       <picker class="folio-tab-picker" disabled="{{birdOptions.length < 2 || folioTurn}}" mode="selector" range="{{birdOptions}}" range-key="label" value="{{birdIndex}}" bindchange="onBirdChange">
         <view class="folio-pill folio-tab"><image id="notebook-bird-tab" src="./assets/notebook-bird-tab.png" mode="aspectFit" /><text>{{birdName || '小鸟'}}日记</text></view>
       </picker>
-      <button class="folio-pill folio-tab folio-postcard" disabled aria-label="明信片，暂未开放"><image src="./assets/notebook-postcard.png" mode="aspectFit" /><text>明信片</text></button>
+    </view>
+    <view wx:if="{{characterDiary && !paperEditing}}" class="ai-gen-notice" role="note">
+      <text class="ai-gen-notice-tag">AI生成</text><text>小鸟日记、回信与留言由腾讯混元人工智能生成，仅供参考</text>
     </view>
     <view class="folio-wrap" style="height:{{paperEditing && paperVisibleHeight ? paperEditorHeight : paperHeight}}px;">
       <view wx:if="{{paperFold.step}}" class="folio-sheet folio-peek" aria-hidden="true">
@@ -89,14 +91,14 @@
         <button wx:if="{{paperPanel === 'compose' && record}}" id="notebook-send" disabled="{{!noteReady || sendingNote || !canSendNote || !!entryBusy}}" loading="{{sendingNote}}" bindtap="onSendLetter">好了</button>
       </view>
       <scroll-view scroll-y class="folio-panel-body" enhanced show-scrollbar="{{false}}">
-        <block wx:if="{{paperPanel === 'full'}}"><view class="folio-panel-date">{{paperDate}}</view><text class="folio-body-copy" selectable>{{ownerFace ? ownerText : record.text}}</text></block>
+        <block wx:if="{{paperPanel === 'full'}}"><view class="folio-panel-date">{{paperDate}}</view><view wx:if="{{characterDiary && !ownerFace}}" class="ai-gen-inline">AI生成</view><text class="folio-body-copy" selectable>{{ownerFace ? ownerText : record.text}}</text></block>
         <block wx:elif="{{paperPanel === 'read'}}">
           <view class="folio-panel-date">{{paperDate}}</view>
           <block wx:if="{{characterDiary}}">
             <text wx:if="{{!ownerMessages.length}}" class="folio-body-copy">{{ownerText ? '还没有留言。' : '先写下这一天的日记吧。'}}</text>
             <view wx:for="{{ownerMessages}}" wx:key="id" class="folio-history-note">
               <button class="diary-retry" data-letter-id="{{item.id}}" bindtap="onLetter">{{item.readAt ? '查看留言' : '拆开留言 · 未读'}}</button>
-              <text wx:if="{{expandedLetterId === item.id}}" class="folio-body-copy" selectable>{{item.text}}</text>
+              <view wx:if="{{expandedLetterId === item.id}}" class="folio-body-copy"><view wx:if="{{characterDiary}}" class="ai-gen-inline">AI生成</view><text selectable>{{item.text}}</text></view>
             </view>
           </block>
           <text wx:else class="folio-body-copy" selectable>{{ownerMessage || '写好这一天的日记后，再来看看小鸟留给你的话吧。'}}</text>
@@ -110,7 +112,7 @@
               <text>{{item.text}}</text>
               <button wx:if="{{item.reply}}" class="diary-retry" data-letter-id="{{item.id}}" bindtap="onLetter">{{item.readAt ? '查看回信' : '拆开回信 · 未读'}}</button>
               <button wx:elif="{{characterDiary}}" class="diary-retry" data-letter-id="{{item.id}}" disabled="{{!!entryBusy || sendingNote || !!readingLetterId}}" bindtap="generateLetterReply">{{entryBusy === 'reply' ? '正在写回信…' : '请小鸟回复'}}</button>
-              <text wx:if="{{item.reply && expandedLetterId === item.id}}" class="folio-body-copy" selectable>{{item.reply}}</text>
+              <view wx:if="{{item.reply && expandedLetterId === item.id}}" class="folio-body-copy"><view wx:if="{{characterDiary}}" class="ai-gen-inline">AI生成</view><text selectable>{{item.reply}}</text></view>
             </view>
           </block>
           <view wx:else class="folio-body-copy">{{!signedIn ? '回到小窝登录微信后，可以给自己的小鸟留言。' : dayError ? dayError : dayLoading ? '正在打开小鸟日记……' : '这天还没有小鸟日记，日记写好后就能给它留言。'}}</view>

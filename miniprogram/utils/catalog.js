@@ -17,7 +17,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-xihu.webp",
         sortOrder: 10,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-guihua",
@@ -31,7 +31,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-guihua.webp",
         sortOrder: 20,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "suzhou-fengyin",
@@ -45,7 +45,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/suzhou-fengyin.webp",
         sortOrder: 30,
-        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "luoyang-qingyu",
@@ -59,7 +59,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/luoyang-qingyu.webp",
         sortOrder: 40,
-        description: "洛阳城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "洛阳城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-hehua",
@@ -73,7 +73,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-hehua.webp",
         sortOrder: 50,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-jiangnan-lingyu",
@@ -87,7 +87,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-jiangnan-lingyu.webp",
         sortOrder: 60,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-dingsheng-pengpeng",
@@ -101,7 +101,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-dingsheng-pengpeng.webp",
         sortOrder: 70,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "taizhou-jianke",
@@ -115,7 +115,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/taizhou-jianke.webp",
         sortOrder: 80,
-        description: "台州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "台州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "shaoxing-jiaoji",
@@ -129,7 +129,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/shaoxing-jiaoji.webp",
         sortOrder: 90,
-        description: "绍兴城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "绍兴城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-taohua",
@@ -143,7 +143,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-taohua.webp",
         sortOrder: 100,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-taozhi-cuiniao",
@@ -157,7 +157,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-taozhi-cuiniao.webp",
         sortOrder: 110,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-dongpo",
@@ -171,7 +171,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-dongpo.webp",
         sortOrder: 120,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-aiqing",
@@ -185,7 +185,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-aiqing.webp",
         sortOrder: 130,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "suzhou-zhufeng",
@@ -199,7 +199,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/suzhou-zhufeng.webp",
         sortOrder: 140,
-        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "suzhou-30903",
@@ -213,7 +213,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/suzhou-30903.webp",
         sortOrder: 150,
-        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "苏州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-baitou-gaojie",
@@ -227,7 +227,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-baitou-gaojie.webp",
         sortOrder: 160,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
     {
         id: "hangzhou-jigong",
@@ -241,7 +241,7 @@ const PRODUCTS = [
         remark: "互动发声毛绒玩偶",
         cover: "/media/collection/shop-covers/hangzhou-jigong.webp",
         sortOrder: 170,
-        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供浏览，暂未开通购买。",
+        description: "杭州城市系列 · 互动发声毛绒玩偶。当前小程序仅供周边图鉴浏览。",
     },
 ];
 

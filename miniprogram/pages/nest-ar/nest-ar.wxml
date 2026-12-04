@@ -9,10 +9,6 @@
     </button>
 
     <view wx:if="{{active}}" class="ar-tool-rail" style="top:{{top + menuHeight + 22}}px">
-        <button class="tool" open-type="share">
-            <view class="tool-icon"><view class="share-glyph"></view></view>
-            <text>分享</text>
-        </button>
         <button wx:if="{{placed}}" class="tool" bindtap="photoActions">
             <view class="tool-icon"><view class="camera-glyph"></view></view>
             <text>拍照</text>

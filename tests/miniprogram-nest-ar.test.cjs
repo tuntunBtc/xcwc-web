@@ -311,11 +311,9 @@ test('桂花鸟视频缩放后须重新按下才开始单指移动', async t => 
     assert.deepEqual(zooms, []);
 });
 
-test('取消原生弹窗后切后台释放场景，进入设置后返回重新启动', async () => {
+test('切后台释放场景，进入设置后返回重新启动', async () => {
     const { page, wx, waitForModels } = harness();
     page.setData({ active: true, placed: true });
-    page.photoActions();
-    wx.sheet.fail({ errMsg: 'cancel' });
     page.onHide();
     assert.equal(page.data.active, false);
     page.onShow();
@@ -361,21 +359,14 @@ test('组件卸载暂停并释放视频纹理，页面停止时暂停播放', ()
     assert.deepEqual(calls.slice(-2), ['page pause', 'page pause']);
 });
 
-test('XR 截图等原生 Promise 返回，失败时由页面提示', async () => {
+test('XR 分享截图入口已移除，拍照直接保存到相册', async () => {
     const methods = xrMethods();
-    const calls = [];
-    const scene = { share: { supported: false, captureToFriends: async options => calls.push({ ...options }) } };
-    assert.equal(await methods.capture.call({ scene }), false);
-    assert.equal(calls.length, 0);
-    scene.share.supported = true;
-    assert.equal(await methods.capture.call({ scene }), true);
-    assert.deepEqual(calls, [{ fileType: 'jpg', quality: 0.9 }]);
-    scene.share.captureToFriends = async () => { throw new Error('native failure'); };
-    await assert.rejects(methods.capture.call({ scene }), /native failure/);
-    const { page, toasts } = harness({ captureError: new Error('native failure') });
-    page.setData({ placed: true });
-    await page.capture();
-    assert.equal(toasts[0].title, '当前设备暂无法截图');
+    assert.equal(methods.capture, undefined);
+    const { page, toasts, wx } = harness();
+    page.setData({ active: true, placed: true });
+    await page.photoActions();
+    assert.equal(wx.sheet, undefined);
+    assert.equal(toasts[0].title, '已保存到手机相册');
 });
 
 test('拍照在 XR 临时文件有效期内等待保存到相册', async () => {
@@ -395,11 +386,9 @@ test('拍照在 XR 临时文件有效期内等待保存到相册', async () => {
     pendingSave.success();
     assert.equal(await capture, true);
     assert.equal(released, true);
-    const { page, wx, toasts } = harness();
+    const { page, toasts } = harness();
     page.setData({ active: true, placed: true });
-    page.photoActions();
-    assert.equal(wx.sheet.itemList.join(','), '保存到相册,分享截图');
-    await wx.sheet.success({ tapIndex: 0 });
+    await page.photoActions();
     assert.equal(toasts[0].title, '已保存到手机相册');
 });
 
@@ -456,7 +445,7 @@ test('系统相机被拒绝时显示系统设置入口，小程序设置回调�
     }
 });
 
-test('分享暂时隐藏页面时保留场景，解析失败时只废弃对应文件', async () => {
+test('拍照暂时隐藏页面时保留场景，解析失败时只废弃对应文件', async () => {
     const { page, waitForModels, invalidations } = harness();
     try {
         page.start();
@@ -464,7 +453,7 @@ test('分享暂时隐藏页面时保留场景，解析失败时只废弃对应�
         page.onTracking();
         page.onModelsLoaded();
         page.setData({ placed: true });
-        page.onShareAppMessage();
+        page.holdForOverlay();
         page.onHide();
         assert.equal(page.data.active, true);
         assert.equal(page.data.placed, true);
@@ -529,11 +518,11 @@ test('相册保存完成后切后台释放场景，保存中切后台则等保�
     }
 });
 
-test('原生分享期间解析失败也会清除出错的模型缓存', t => {
+test('拍照期间解析失败也会清除出错的模型缓存', t => {
     const { page, invalidations } = harness();
     t.after(() => page.onUnload());
     page.setData({ active: true, placed: true });
-    page.onShareAppMessage();
+    page.holdForOverlay();
     page.onHide();
     assert.equal(page.data.active, true);
     const src = 'wxfile://usr/plush.glb';

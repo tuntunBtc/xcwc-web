@@ -16,7 +16,7 @@ const OUTFITS = Object.freeze([
 ].map(Object.freeze));
 
 // 网页端 pageNotice / 按钮文案，保持一字不差。
-const CLOSED_NOTICE = '换装功能本期暂未开放';
+const CLOSED_NOTICE = '当前服装仅作图鉴展示';
 
 module.exports = {
     OUTFITS: OUTFITS,

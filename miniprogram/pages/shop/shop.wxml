@@ -224,12 +224,12 @@
                                 <text class="cart-name">{{item.title}}</text>
                                 <text class="cart-price">{{item.priceText}}</text>
                                 <view class="cart-actions">
-                                    <text class="cart-buy" bindtap="handleBuy">购买暂未开通</text>
+                                    <text class="cart-buy" bindtap="handleBuy">仅作展示</text>
                                     <text class="cart-remove" data-id="{{item.id}}" catchtap="handleCartRemove">移除</text>
                                 </view>
                             </view>
                         </view>
-                        <text class="cart-note">购物车只保存在本机，不代表已下单；当前小程序不跳淘宝、不支付、不产生订单，清除缓存会清空记录。</text>
+                        <text class="cart-note">购物车只保存在本机，不代表已下单；当前仅支持商品展示与清单记录，不提供站内支付与订单管理，清除缓存会清空记录。</text>
                         <view wx:if="{{cartCount === 0}}" class="primary-btn" bindtap="handleClose">
                             <image class="button-bg" src="/assets/shop/felt/green-button.webp" mode="scaleToFill"></image>
                             <text class="primary-label">继续逛逛</text>
@@ -255,8 +255,8 @@
                     <view class="rules">
                         <text class="rules-title">一颗鸟蛋，一段城市旅程</text>
                         <text class="rules-line">碰一碰实体小鸟或扫描已建档链接，即可在本机领取属于你的城市小鸟。</text>
-                        <text class="rules-line">挑选喜欢的城市小鸟加入本机购物车；购物车不代表已下单，当前不提供淘宝跳转、站内支付与订单管理。</text>
-                        <text class="rules-line">浏览或加购商品不会领取小鸟、发放鸟蛋或叽分；调试期数据只保存在本机，不跨设备同步。</text>
+                        <text class="rules-line">挑选喜欢的城市小鸟加入本机购物车；购物车不代表已下单，当前仅支持周边展示与清单记录，不提供站内支付与订单管理。</text>
+                        <text class="rules-line">浏览或加购商品不会领取小鸟、发放鸟蛋或叽分；购物车清单只保存在本机，不跨设备同步。</text>
                     </view>
                 </block>
             </scroll-view>

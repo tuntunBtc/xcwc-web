@@ -76,7 +76,7 @@
                         <text class="item-text">我的衣橱</text>
                     </view>
                     <view class="item-meta">
-                        <text class="meta-text">换装暂未开放</text>
+                        <text class="meta-text">服装图鉴</text>
                         <text class="arrow">›</text>
                     </view>
                 </view>

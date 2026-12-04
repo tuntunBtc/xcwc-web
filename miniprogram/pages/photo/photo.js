@@ -1140,7 +1140,6 @@ Page(cloudUI.page({
 
     // ---------- 合照查看器 ----------
     openViewer(path, details) {
-        const canShare = typeof wx.showShareImageMenu === 'function';
         const canSave = typeof wx.saveImageToPhotosAlbum === 'function';
         const label = (details && details.label) || '';
         const time = details && details.createdAt ? model.formatDateTime(details.createdAt) : '';
@@ -1151,10 +1150,7 @@ Page(cloudUI.page({
                 meta: [label, time].filter(Boolean).join(' · '),
                 note: (details && details.note) || '',
                 buttonText: '保存到手机相册',
-                hint: canShare
-                    ? '在系统菜单中选择「存储图像」，也可以长按合照保存。'
-                    : (canSave ? ALBUM_SAVE_HINT : LONG_PRESS_SAVE),
-                shareMenuFailed: false,
+                hint: canSave ? ALBUM_SAVE_HINT : LONG_PRESS_SAVE,
                 otherOpen: false,
             },
         });
@@ -1174,21 +1170,6 @@ Page(cloudUI.page({
         const viewer = this.data.viewer;
         const path = viewer && viewer.image;
         if (!path || this.viewerSaveRequest || this.unloaded) return;
-        if (!viewer.shareMenuFailed && typeof wx.showShareImageMenu === 'function') {
-            this.requestViewerSave('menu', wx.showShareImageMenu, {
-                path: path,
-                fail: (error) => {
-                    if (mediaErrorMessage(error).includes('cancel')) return;
-                    this.setData({
-                        'viewer.shareMenuFailed': true,
-                        'viewer.hint': typeof wx.saveImageToPhotosAlbum === 'function'
-                            ? '系统菜单暂时无法打开。可再点一次直接保存，或长按合照保存。'
-                            : LONG_PRESS_SAVE,
-                    });
-                },
-            });
-            return;
-        }
         this.saveToAlbum(path);
     },
 

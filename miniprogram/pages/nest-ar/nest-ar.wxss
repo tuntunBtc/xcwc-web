@@ -16,10 +16,7 @@ page { background: #20291e; color: #fff8e9; }
 .ar-tool-rail { position: fixed; z-index: 3; right: 4px; right: max(4px, env(safe-area-inset-right)); width: 48px; display: flex; flex-direction: column; gap: 10px; }
 .ar-tool-rail > .tool { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; color: #fff8e9; font-size: 11px; line-height: 1.25; text-shadow: 0 1px 4px #20291e; }
 .tool-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: rgba(30,43,30,.78); }
-.share-glyph, .camera-glyph, .feedback-glyph { position: relative; }
-.share-glyph { width: 15px; height: 12px; margin-top: 5px; border: 1.5px solid currentColor; border-top: 0; border-radius: 3px; }
-.share-glyph::before { content: ''; position: absolute; left: 6px; top: -6px; width: 1.5px; height: 14px; background: currentColor; }
-.share-glyph::after { content: ''; position: absolute; left: 4px; top: -6px; width: 5px; height: 5px; border: 1.5px solid currentColor; border-right: 0; border-bottom: 0; transform: rotate(45deg); }
+.camera-glyph, .feedback-glyph { position: relative; }
 .camera-glyph { width: 17px; height: 12px; border: 1.5px solid currentColor; border-radius: 4px; }
 .camera-glyph::before { content: ''; position: absolute; left: 5px; top: -4px; width: 7px; height: 3px; border-radius: 2px 2px 0 0; background: currentColor; }
 .camera-glyph::after { content: ''; position: absolute; left: 5px; top: 2px; width: 5px; height: 5px; border: 1px solid currentColor; border-radius: 50%; }

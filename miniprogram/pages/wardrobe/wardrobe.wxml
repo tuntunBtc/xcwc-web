@@ -25,7 +25,7 @@
                 <view class="head-copy">
                     <text class="eyebrow">BUJIDAO · MY ISLAND</text>
                     <text class="head-title">我的衣橱</text>
-                    <text class="head-sub">服装展示 · 暂未开放</text>
+                    <text class="head-sub">小鸟装扮图鉴</text>
                 </view>
             </view>
             <image class="actor" src="/pages/wardrobe/assets/felt/idle-640.webp" mode="widthFix"></image>
@@ -34,7 +34,7 @@
         <!-- 说明条 -->
         <view class="note">
             <image class="note-tex" src="/pages/wardrobe/assets/felt/panel-head.webp" mode="scaleToFill"></image>
-            <text class="note-copy">换装功能本期暂未开放，服装仅作展示。</text>
+            <text class="note-copy">当前展示小鸟系列服装图鉴。</text>
         </view>
 
         <!-- 服装陈列 -->
@@ -52,7 +52,7 @@
                     </view>
                     <text class="card-name">{{item.name}}</text>
                     <text class="card-desc">服装展示</text>
-                    <view class="wear is-disabled">暂未开放</view>
+                    <view class="wear is-disabled">图鉴展示</view>
                 </view>
             </view>
         </view>

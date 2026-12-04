@@ -19,7 +19,7 @@ const CITIES = Object.freeze([
     { id: 'wh', code: 'wuhan', name: '武汉', en: 'WUHAN', line: '江城花开，等你而来', artLeft: '-200%', artTop: '-100%' },
 ]);
 
-const POINTS_RULES = '初见礼每账号一次 +5，摸摸每账号每日最多 +10、奖励间隔 30 秒；奖励为零仍可陪伴。合照只留本机，不发云端叽分；步数奖励暂未开放。';
+const POINTS_RULES = '初见礼每账号一次 +5，摸摸每账号每日最多 +10、奖励间隔 30 秒；奖励为零仍可陪伴。合照只留本机，不发云端叽分；步数补给可从小窝右侧入口领取。';
 
 // 与 city.wxss 的 .hero-stage 高度保持一致：底图层 = 状态栏安全区 + 主视觉区。
 // 两者用同一个数，插入画与下方卡片区之间才不会出现缝隙或重叠。
@@ -82,7 +82,7 @@ Page(cloudUI.page({
         walletRulesOpen: false,
         walletLocalNoteOpen: false,
         pointsRules: POINTS_RULES,
-        pointsRulesExtra: '服装换装本期暂未开放；叽分不提供充值。',
+        pointsRulesExtra: '叽分仅用于小窝日常互动，不提供充值。',
         todayPoints: 0,
         dailyLimit: 10,
         ledger: [],

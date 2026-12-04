@@ -286,7 +286,7 @@
             <image class="viewer-image" src="{{viewer.image}}" mode="aspectFit" show-menu-by-longpress="{{true}}"></image>
             <view wx:if="{{viewer.meta}}" class="viewer-meta">{{viewer.meta}}</view>
             <view wx:if="{{viewer.note}}" class="viewer-note">{{viewer.note}}</view>
-            <view class="viewer-save {{viewerSavePending ? 'is-pending' : ''}}" catchtap="onSavePhoto">{{viewerSavePending === 'menu' ? '正在打开保存菜单…' : (viewerSavePending === 'album' ? '正在保存…' : viewer.buttonText)}}</view>
+            <view class="viewer-save {{viewerSavePending ? 'is-pending' : ''}}" catchtap="onSavePhoto">{{viewerSavePending === 'album' ? '正在保存…' : viewer.buttonText}}</view>
             <view class="viewer-hint">{{viewer.hint}}</view>
             <view class="viewer-other">
                 <view class="other-summary" catchtap="onOtherWays">{{viewer.otherOpen ? '▾' : '▸'}} 其他保存方式</view>
