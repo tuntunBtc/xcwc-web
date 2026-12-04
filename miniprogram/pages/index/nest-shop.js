@@ -182,6 +182,13 @@ module.exports = {
         if (this.data.shopDetail?.id === e.currentTarget.dataset.id) this.setData({ shopDetailImageFailed: true });
     },
 
+    onNestGalleryImageError(e) {
+        const { id, source } = e.currentTarget.dataset;
+        const product = this.data.shopDetail;
+        if (product?.id !== id || !product.galleryImages?.includes(source)) return;
+        this.setData({ shopDetail: { ...product, galleryImages: product.galleryImages.filter(image => image !== source) } });
+    },
+
     onNestShopRowScroll(e) {
         if (this.nestShopSession) this.nestShopSession.rowOffsets[e.currentTarget.dataset.code] = e.detail.scrollLeft;
     },

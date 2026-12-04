@@ -88,9 +88,11 @@ function renderView(text, file, files, artwork, shopArtwork) {
     if (shopArtwork) {
         converted = replaceOnce(converted, 'autoplay="{{bannerAutoplay && !panelVisible}}"',
             'autoplay="{{bannerAutoplay && !panelVisible && releaseArtworkState === \'ready\' && releaseImageState === \'ready\'}}"', file);
-        converted = replaceOnce(converted, '</swiper>', `</swiper>
+        const bannerControls = '<scroll-view wx:if="{{bannerDots}}" class="hero-dots"';
+        converted = replaceOnce(converted, '</swiper>\n            ' + bannerControls, `</swiper>
             <button wx:if="{{releaseArtworkState === 'failed' || (releaseImageState === 'failed' && (!releaseLeadReady || bannerIndex !== 0))}}" class="release-shop-artwork-status release-shop-artwork-retry" bindtap="retryReleaseImages">重试加载轮播图</button>
-            <view wx:elif="{{releaseArtworkState === 'loading'}}" class="release-shop-artwork-status release-shop-artwork-loading" role="status">商城图片加载中…</view>`, file);
+            <view wx:elif="{{releaseArtworkState === 'loading'}}" class="release-shop-artwork-status release-shop-artwork-loading" role="status">商城图片加载中…</view>
+            ${bannerControls}`, file);
     }
     const importWxs = `<wxs src="${modulePath(file, WXS)}" module="releaseArt" />\n`;
     const bom = Number(converted.startsWith('\uFEFF'));

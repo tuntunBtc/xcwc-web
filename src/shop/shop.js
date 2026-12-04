@@ -117,21 +117,29 @@ async function mountShop(){
   imageStatus.append(node('p','','正在读取商品详情…'));
   const token=panel(cached?.title||'商品详情',[imageStatus],true,'detail');
   try{const b=await detail(id);if(!active||token!==panelVersion)return;if(!b.detailImageUrl)throw Error('商品详情图正在准备中');
-   const im=croppedPicture(b.detailImageUrl,b.title+'完整商品详情','detail-image',b.detailCrop,true,panelMedia),add=button('', 'add','detail-add-btn detail-hotspot',id),art=node('div','detail-art'),image=im.querySelector('img');
+   const artwork=shopDetailPriceRegions[id]?.artworkFile;
+   const hasPrintedControls=Boolean(artwork&&new URL(b.detailImageUrl).pathname.endsWith('/'+artwork));
+   const im=croppedPicture(b.detailImageUrl,b.title+'完整商品详情','detail-image',b.detailCrop,true,panelMedia),art=node('div','detail-art'),image=im.querySelector('img');
+   const add=button('', 'add',hasPrintedControls?'detail-add-btn detail-hotspot':'detail-add-btn',id);
+   const close=button('', 'close','detail-close-hotspot');close.setAttribute('aria-label','关闭商品详情');
    if(!cached)imageStatus.prepend(croppedPicture(b.coverImageUrl,b.title,'added-image',b.coverCrop,true,panelMedia));
    imageStatus.querySelector('p').textContent='正在读取商品图片…';
-   if(new URL(b.detailImageUrl).origin==='__XCWC_ASSET_ORIGIN__')detailRetailPrice(im,b);
-   const area=b.cartHotspot||{left:.08,top:.87,width:.84,height:.08};
-   if(!['left','top','width','height'].every(k=>Number.isFinite(area[k]))||area.left<0||area.top<0||area.width<=0||area.height<=0||area.left+area.width>1||area.top+area.height>1)throw Error('商品加购区域配置无效');
-   Object.assign(add.style,{left:area.left*100+'%',top:area.top*100+'%',width:area.width*100+'%',height:area.height*100+'%'});
-   const close=button('', 'close','detail-close-hotspot');close.setAttribute('aria-label','关闭商品详情');
-   const closeArea=b.closeHotspot||{left:.837,top:.0555,width:.085,height:.046};
-   if(!['left','top','width','height'].every(k=>Number.isFinite(closeArea[k]))||closeArea.left<0||closeArea.top<0||closeArea.width<=0||closeArea.height<=0||closeArea.left+closeArea.width>1||closeArea.top+closeArea.height>1)throw Error('商品关闭区域配置无效');
-   Object.assign(close.style,{left:(closeArea.left+closeArea.width/2)*100+'%',top:(closeArea.top+closeArea.height/2)*100+'%',width:closeArea.width*100+'%',height:closeArea.height*100+'%'});
+   if(hasPrintedControls){
+    detailRetailPrice(im,b);
+    const area=b.cartHotspot||{left:.08,top:.87,width:.84,height:.08};
+    if(!['left','top','width','height'].every(k=>Number.isFinite(area[k]))||area.left<0||area.top<0||area.width<=0||area.height<=0||area.left+area.width>1||area.top+area.height>1)throw Error('商品加购区域配置无效');
+    Object.assign(add.style,{left:area.left*100+'%',top:area.top*100+'%',width:area.width*100+'%',height:area.height*100+'%'});
+    const closeArea=b.closeHotspot||{left:.837,top:.0555,width:.085,height:.046};
+    if(!['left','top','width','height'].every(k=>Number.isFinite(closeArea[k]))||closeArea.left<0||closeArea.top<0||closeArea.width<=0||closeArea.height<=0||closeArea.left+closeArea.width>1||closeArea.top+closeArea.height>1)throw Error('商品关闭区域配置无效');
+    Object.assign(close.style,{left:(closeArea.left+closeArea.width/2)*100+'%',top:(closeArea.top+closeArea.height/2)*100+'%',width:closeArea.width*100+'%',height:closeArea.height*100+'%'});
+   }
    const text=node('details','detail-text'),summary=node('summary','','商品文字信息');text.append(summary,node('h3','',b.title),node('p','','参考价格：'+money(b.price)));if(b.cityName)text.append(node('p','','所属城市：'+b.cityName));if(b.description||b.remark)text.append(node('p','',b.description||b.remark));text.append(node('p','note','商品价格与库存以淘宝页面为准。'));
    // Keep controls visible while the artwork is unavailable; only loaded art owns hotspots.
-   im.hidden=true;add.hidden=true;add.disabled=true;close.hidden=true;art.append(im,add,close);$('#panelTitle').textContent=b.title;$('#panelContent').replaceChildren(imageStatus,art,text);
-   const loaded=()=>{if(!active||token!==panelVersion)return;im.hidden=false;add.hidden=false;close.hidden=false;add.dataset.imageReady='true';imageStatus.hidden=true;$('.panel').classList.add('art-loaded');syncCart();if(shopRoot.activeElement===$('.close'))close.focus({preventScroll:true})};
+   im.hidden=true;add.hidden=true;add.disabled=true;close.hidden=true;art.append(im);
+   if(hasPrintedControls)art.append(add,close);
+   $('#panelTitle').textContent=b.title;$('#panelContent').replaceChildren(imageStatus,art,text);
+   if(!hasPrintedControls){text.open=true;$('#panelContent').append(add)}
+   const loaded=()=>{if(!active||token!==panelVersion)return;im.hidden=false;add.hidden=false;close.hidden=!hasPrintedControls;add.dataset.imageReady='true';imageStatus.hidden=true;$('.panel').classList.toggle('art-loaded',hasPrintedControls);syncCart();if(hasPrintedControls&&shopRoot.activeElement===$('.close'))close.focus({preventScroll:true})};
    const failed=()=>{if(!active||token!==panelVersion)return;im.hidden=true;add.hidden=true;close.hidden=true;add.dataset.imageReady='false';add.disabled=true;$('.panel').classList.remove('art-loaded');imageStatus.hidden=false;imageStatus.replaceChildren(node('p','','商品图片暂时无法显示'),button('重新读取图片','detail','secondary',id));if(shopRoot.activeElement===close)$('.close').focus({preventScroll:true})};
    image.addEventListener('load',loaded,{once:true});image.addEventListener('error',failed,{once:true});if(image.complete){if(image.naturalWidth)loaded();else if(image.getAttribute('src'))failed()}syncCart();
   }catch(error){if(active&&token===panelVersion)$('#panelContent').replaceChildren(node('p','empty',error.message),button('重新读取','detail','secondary',id))}

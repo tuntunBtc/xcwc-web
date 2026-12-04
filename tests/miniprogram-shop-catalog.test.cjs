@@ -9,13 +9,16 @@ const nestShop = require('../miniprogram/pages/index/nest-shop');
 
 const OSS = 'https://assets.xinchengip.com/bird/v1/oss/uploads/';
 const OLD_XIHU = '/assets/shop/products/hangzhou-xihu/cover-480.c0a88c859a03.webp';
+const OLD_XIHU_DETAIL = '/assets/shop/products/hangzhou-xihu/detail-optimized.6f9fcd2fc201.webp';
 const wait = () => new Promise(resolve => setImmediate(resolve));
 const event = id => ({ currentTarget: { dataset: { id } } });
 
 function product(id = 'hangzhou-live', changes = {}) {
     return {
-        id, title: '现场编辑后的商品', cityCode: 'hangzhou', cityKey: 'HANGZHOU', cityName: '杭州',
+        id, title: '现场编辑后的商品', cityCode: 'HANGZHOU', cityName: '杭州',
         remark: '毛绒玩偶', description: '后台最新描述', price: 88.5, sortOrder: 1,
+        originalPrice: 109, badge: '限量新品', spec: '高约 15cm · 亲肤短毛绒',
+        galleryImages: [OSS + 'cover.webp', OSS + 'detail.jpg'], ipCode: 'HANGZHOU-GUIHUA',
         coverImageUrl: OSS + 'cover.webp', detailImageUrl: OSS + 'detail.jpg',
         purchaseUrl: 'https://e.tb.cn/example', stock: null, sales: 0,
         ...changes,
@@ -48,13 +51,15 @@ test('读取所有分页，保留稳定商品 ID、城市键、真实运营字�
     const { calls, reply } = installWx(t, 'paging');
     const pending = catalog.read();
     assert.match(calls[0].url, /\/bird\/v1\/shop\/products\?page=1&pageSize=100$/);
+    assert.equal(calls[0].header['Cache-Control'], 'no-cache');
     const first = product('hangzhou-xihu', { coverImageUrl: OLD_XIHU, stock: 0, sales: null });
     const pageOne = [first, ...Array.from({ length: 99 }, (_, index) => product('hangzhou-' + index))];
     reply(0, pageOne, { total: 101 });
     await wait();
     assert.match(calls[1].url, /\?page=2&pageSize=100$/);
     reply(1, [product('luoyang-qingyu', {
-        cityCode: 'LUOYANG', cityKey: 'LUOYANG', cityName: '洛阳',
+        cityCode: 'LUOYANG', cityName: '洛阳',
+        originalPrice: null, badge: '', spec: '', galleryImages: [], ipCode: null,
         coverImageUrl: OSS + 'updated.webp', detailImageUrl: 'https://lookalike.invalid/detail.png',
     })], { total: 101, page: 2 });
     const received = await pending;
@@ -66,14 +71,28 @@ test('读取所有分页，保留稳定商品 ID、城市键、真实运营字�
     assert.equal(item.detailImage, OSS + 'detail.jpg');
     assert.equal(item.description, '后台最新描述');
     assert.equal(item.priceText, '¥88.50');
+    assert.equal(item.originalPriceText, '¥109');
+    assert.equal(item.badge, '限量新品');
+    assert.equal(item.spec, '高约 15cm · 亲肤短毛绒');
+    assert.equal(item.ipCode, 'HANGZHOU-GUIHUA');
+    assert.deepEqual(item.galleryImages, [OSS + 'cover.webp', OSS + 'detail.jpg']);
     assert.equal(item.purchaseUrl, first.purchaseUrl);
+    assert.equal('cityKey' in item, false);
     assert.equal(item.stock, 0);
+    assert.equal(item.stockText, '暂缺货');
     assert.equal(item.sales, null);
+    assert.equal(item.salesText, '');
     const updated = received.byId.get('luoyang-qingyu');
     assert.equal(updated.cover, OSS + 'updated.webp');
     assert.equal(updated.detailImage, '');
+    assert.equal('cityKey' in updated, false);
+    assert.equal(updated.originalPriceText, '');
+    assert.equal(updated.ipCode, null);
+    assert.deepEqual(updated.galleryImages, []);
     assert.equal(updated.stock, null);
+    assert.equal(updated.stockText, '');
     assert.equal(updated.sales, 0);
+    assert.equal(updated.salesText, '已售 0');
 });
 
 test('只有首个路由 404 才用备用目录；有效空目录和后续 404 保留零商品', async t => {
@@ -103,6 +122,46 @@ test('只有首个路由 404 才用备用目录；有效空目录和后续 404 �
     pending = catalog.read();
     calls[4].success({ statusCode: 200, data: null });
     await assert.rejects(pending, /商品目录/);
+});
+
+test('较早请求迟到后，路由回退仍采用最后请求读到的新目录', async t => {
+    const { reply } = installWx(t, 'fallback-race');
+    const older = catalog.read();
+    const newer = catalog.read();
+    reply(1, [product('new-entry')]);
+    await newer;
+    reply(0, [product('delisted-entry')]);
+    await older;
+    const fallback = catalog.read();
+    reply(2, [], { statusCode: 404 });
+    const received = await fallback;
+    assert.equal(received.state, 'fallback');
+    assert.deepEqual(received.products.map(item => item.id), ['new-entry']);
+});
+
+test('接受后台可配置的静态地址、OSS 格式和单图，同时隐藏历史 H5 价格长图', async t => {
+    const { reply } = installWx(t, 'managed-image');
+    const gallery = 'https://bird.xinchengip.com/assets/shop/preview/product.webp';
+    const managedCover = 'https://api.xinchengip.com/bird/v1/oss/uploads/' + 'a'.repeat(32) + '.avif';
+    const pending = catalog.read();
+    reply(0, [product('hangzhou-xihu', {
+        coverImageUrl: 'https://assets.xinchengip.com' + OLD_XIHU,
+        detailImageUrl: OLD_XIHU_DETAIL,
+        galleryImages: [gallery, gallery, '/assets/shop/previews/a.jpg?signature=secret', OLD_XIHU_DETAIL],
+    }), product('managed-item', {
+        coverImageUrl: managedCover,
+        detailImageUrl: '/assets/shop/previews/new-detail.png',
+        galleryImages: ['/assets/shop/previews/new-gallery.webp'],
+    })]);
+    const received = await pending;
+    const old = received.byId.get('hangzhou-xihu');
+    assert.match(old.cover, /\/media\/collection\/shop-covers\/hangzhou-xihu\.webp$/);
+    assert.equal(old.detailImage, '');
+    assert.deepEqual(old.galleryImages, [gallery]);
+    const managed = received.byId.get('managed-item');
+    assert.equal(managed.cover, managedCover);
+    assert.equal(managed.detailImage, 'https://assets.xinchengip.com/assets/shop/previews/new-detail.png');
+    assert.deepEqual(managed.galleryImages, ['https://assets.xinchengip.com/assets/shop/previews/new-gallery.webp']);
 });
 
 test('页间出现重复 ID 或总数变化时拒绝混合快照', async t => {
@@ -146,6 +205,13 @@ test('小窝弹框每次打开读取当前商品，释放弹框后不会应用�
     assert.deepEqual(shelf.products.map(product => product.title), ['现场编辑后的商品']);
     page.showNestShopDetail(event('hangzhou-live'));
     assert.equal(page.data.shopDetail.detailImage, OSS + 'detail.jpg');
+    const galleryError = source => ({ currentTarget: { dataset: { id: 'hangzhou-live', source } } });
+    page.onNestGalleryImageError(galleryError(OSS + 'cover.webp'));
+    assert.deepEqual(page.data.shopDetail.galleryImages, [OSS + 'detail.jpg']);
+    page.onNestGalleryImageError(galleryError(OSS + 'detail.jpg'));
+    assert.deepEqual(page.data.shopDetail.galleryImages, []);
+    page.showNestShopDetail(event('hangzhou-live'));
+    assert.deepEqual(page.data.shopDetail.galleryImages, [OSS + 'cover.webp', OSS + 'detail.jpg']);
     page.onNestShopDetailImageError(event('hangzhou-live'));
     assert.equal(page.data.shopDetailImageFailed, true);
     page.toggleNestShopProduct(event('hangzhou-live'));
@@ -185,6 +251,10 @@ test('独立商城刷新运营价格和筛选，商品下架后从列表和可�
     page.handleCityChange({ detail: { value: '1' } });
     page.handleOpen(event('hangzhou-live'));
     assert.equal(page.data.detail.description, '后台最新描述');
+    page.handleGalleryImageError({ currentTarget: { dataset: { id: 'old-product', source: OSS + 'cover.webp' } } });
+    assert.equal(page.data.detail.galleryImages.length, 2);
+    page.handleGalleryImageError({ currentTarget: { dataset: { id: 'hangzhou-live', source: OSS + 'cover.webp' } } });
+    assert.deepEqual(page.data.detail.galleryImages, [OSS + 'detail.jpg']);
     page.addToCart('hangzhou-live');
     assert.deepEqual([...storage.values()][0], ['hangzhou-live']);
 

@@ -144,7 +144,8 @@ def build(dist):
     shell = re.sub(r'data-srcdoc=".*?"', lambda _: 'data-srcdoc="' + html.escape(frame, quote=True) + '"', shell, count=1, flags=re.S)
     shell = shell.replace('<title>bujidao-ui.html</title>', '<title>啾游记  小鸟旅行日记</title>')
     shell = shell.replace('</head>', '<style>body{background:#eceee6} @media(max-width:520px){body{padding:0}iframe{height:100vh;max-width:100%}}</style></head>', 1)
-    shell = shell.replace('img-src blob: data:', "img-src 'self' blob: data:",1)
+    # The srcdoc inherits its parent's image policy in addition to the frame policy.
+    shell = shell.replace('img-src blob: data:', f"img-src 'self' {shop_image_sources} blob: data:",1)
     shell = shell.replace('connect-src blob: data:;', "connect-src 'self' blob: data:;",1)
     shell = shell.replace('const initialGlobals = {', "if(new URLSearchParams(location.search).get('page')==='photo'){state={...state,privateContent:{...state?.privateContent,page:'photo'}};}\n  const initialGlobals = {",1)
     shell = shell.replace('</body>', '<script>' + (ROOT/'src/account/session-store.js').read_text(encoding='utf-8') + '</script></body>',1)

@@ -281,6 +281,13 @@ Page({
         if (this.data.detail?.id === event.currentTarget.dataset.id) this.setData({ detailImageFailed: true });
     },
 
+    handleGalleryImageError(event) {
+        const { id, source } = event.currentTarget.dataset;
+        const product = this.data.detail;
+        if (product?.id !== id || !product.galleryImages?.includes(source)) return;
+        this.setData({ detail: { ...product, galleryImages: product.galleryImages.filter(image => image !== source) } });
+    },
+
     // ---- 本机购物车 ----------------------------------------------------
     syncCart() {
         let next;

@@ -122,13 +122,17 @@
         <view class="products">
             <view class="card {{item.isLeft ? 'card-left' : ''}}" wx:for="{{visibleProducts}}" wx:key="id" data-id="{{item.id}}" bindtap="handleOpen">
                 <image class="card-bg" src="/assets/shop/felt/card.webp" mode="scaleToFill"></image>
+                <text wx:if="{{item.badge}}" class="card-badge">{{item.badge}}</text>
                 <image class="photo" src="{{readyCovers[item.id] ? item.cover : '/assets/shop/felt/cream-panel.webp'}}" mode="aspectFill" lazy-load="{{true}}"
                     data-cover-id="{{item.id}}" data-cover-attempt="{{readyCovers[item.id] ? (coverAttempts[item.id] || 0) : -1}}" binderror="handleProductCoverError"></image>
                 <view class="card-body">
                     <text class="product-name">{{item.title}}</text>
                     <text class="product-remark">{{item.remark}}</text>
                     <view class="card-bottom">
-                        <text class="price">{{item.priceText}}</text>
+                        <view class="price-group">
+                            <text class="price">{{item.priceText}}</text>
+                            <text wx:if="{{item.originalPriceText}}" class="price-origin">{{item.originalPriceText}}</text>
+                        </view>
                         <view class="add" data-id="{{item.id}}" catchtap="handleAdd">
                             <view class="add-circle {{item.added ? 'is-added' : ''}}"></view>
                             <text wx:if="{{item.added}}" class="add-check">✓</text>
@@ -153,12 +157,30 @@
             <scroll-view scroll-y scroll-into-view="{{'shop-panel-start-' + panelKind}}" class="panel-content {{panelKind === 'rules' || panelKind === 'added' ? 'is-short' : ''}}">
                 <view id="{{'shop-panel-start-' + panelKind}}" class="panel-start" aria-hidden="true"></view>
                 <block wx:if="{{panelKind === 'detail'}}">
-                    <image class="detail-cover" src="{{readyCovers[detail.id] ? detail.cover : '/assets/shop/felt/cream-panel.webp'}}" mode="aspectFill"
+                    <swiper wx:if="{{detail.galleryImages && detail.galleryImages.length > 1}}" class="detail-cover" indicator-dots="{{true}}" circular="{{true}}" indicator-active-color="#cc7044">
+                        <swiper-item wx:for="{{detail.galleryImages}}" wx:key="*this">
+                            <image class="detail-gallery-image" src="{{item}}" mode="aspectFill" data-id="{{detail.id}}" data-source="{{item}}" binderror="handleGalleryImageError"></image>
+                        </swiper-item>
+                    </swiper>
+                    <image wx:elif="{{detail.galleryImages && detail.galleryImages.length === 1}}" class="detail-cover detail-gallery-single"
+                        src="{{detail.galleryImages[0]}}" mode="aspectFill" data-id="{{detail.id}}" data-source="{{detail.galleryImages[0]}}" binderror="handleGalleryImageError"></image>
+                    <image class="detail-cover" wx:else src="{{readyCovers[detail.id] ? detail.cover : '/assets/shop/felt/cream-panel.webp'}}" mode="aspectFill"
                         data-cover-id="{{detail.id}}" data-cover-attempt="{{readyCovers[detail.id] ? (coverAttempts[detail.id] || 0) : -1}}" binderror="handleProductCoverError"></image>
                     <view class="detail-body">
-                        <text class="detail-title">{{detail.title}}</text>
-                        <text class="detail-remark">{{detail.city}} · {{detail.remark}}</text>
-                        <text class="detail-price">{{detail.priceText}}</text>
+                        <view class="detail-title-row">
+                            <text class="detail-title">{{detail.title}}</text>
+                            <text wx:if="{{detail.badge}}" class="detail-badge">{{detail.badge}}</text>
+                        </view>
+                        <text class="detail-remark">{{detail.city}}{{detail.remark ? ' · ' + detail.remark : ''}}</text>
+                        <view class="detail-price-row">
+                            <text class="detail-price">{{detail.priceText}}</text>
+                            <text wx:if="{{detail.originalPriceText}}" class="detail-origin-price">{{detail.originalPriceText}}</text>
+                        </view>
+                        <text wx:if="{{detail.spec}}" class="detail-spec">规格：{{detail.spec}}</text>
+                        <view wx:if="{{detail.salesText || detail.stockText}}" class="detail-stats">
+                            <text wx:if="{{detail.salesText}}" class="detail-stat">{{detail.salesText}}</text>
+                            <text wx:if="{{detail.stockText}}" class="detail-stat {{detail.stock === 0 ? 'is-empty' : ''}}">{{detail.stockText}}</text>
+                        </view>
                         <view class="detail-divider"></view>
                         <text class="detail-desc">{{detail.description}}</text>
                         <image wx:if="{{detail.detailImage && !detailImageFailed}}" src="{{detail.detailImage}}" mode="widthFix" style="display:block;width:100%"
@@ -169,8 +191,12 @@
                             <text class="detail-text-arrow">{{detailTextOpen ? '−' : '+'}}</text>
                         </view>
                         <view wx:if="{{detailTextOpen}}" class="detail-text-block">
-                            <text class="detail-text-line">参考价格：{{detail.priceText}}</text>
+                            <text class="detail-text-line">参考价格：{{detail.priceText}}{{detail.originalPriceText ? '（原价 ' + detail.originalPriceText + '）' : ''}}</text>
                             <text class="detail-text-line">所属城市：{{detail.city}}</text>
+                            <text wx:if="{{detail.spec}}" class="detail-text-line">规格尺寸：{{detail.spec}}</text>
+                            <text wx:if="{{detail.ipCode}}" class="detail-text-line">关联 IP：{{detail.ipCode}}</text>
+                            <text wx:if="{{detail.salesText}}" class="detail-text-line">参考销量：{{detail.salesText}}</text>
+                            <text wx:if="{{detail.stockText}}" class="detail-text-line">参考库存：{{detail.stockText}}</text>
                             <text class="detail-text-line">{{detail.remark}}</text>
                         </view>
                         <view class="detail-add-btn" data-id="{{detail.id}}" bindtap="handleDetailAdd">

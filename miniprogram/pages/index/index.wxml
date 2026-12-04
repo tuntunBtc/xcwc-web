@@ -364,10 +364,32 @@
             <scroll-view wx:if="{{shopDetail}}" id="nest-shop-detail" class="nest-store-scroll" scroll-y="{{true}}" show-scrollbar="{{false}}">
                 <view class="nest-store-padding">
                     <view class="nest-detail-frame">
-                        <image wx:if="{{shopReady[shopDetail.id]}}" class="nest-detail-photo" src="{{shopDetail.cover}}" mode="aspectFill" data-id="{{shopDetail.id}}" data-attempt="{{shopAttempts[shopDetail.id] || 0}}" binderror="onNestShopImageError"></image>
+                        <swiper wx:if="{{shopDetail.galleryImages && shopDetail.galleryImages.length > 1}}" class="nest-detail-photo" indicator-dots="{{true}}" circular="{{true}}">
+                            <swiper-item wx:for="{{shopDetail.galleryImages}}" wx:key="*this">
+                                <image class="nest-detail-photo" src="{{item}}" mode="aspectFill" data-id="{{shopDetail.id}}" data-source="{{item}}" binderror="onNestGalleryImageError"></image>
+                            </swiper-item>
+                        </swiper>
+                        <image wx:elif="{{shopDetail.galleryImages && shopDetail.galleryImages.length === 1}}" class="nest-detail-photo"
+                            src="{{shopDetail.galleryImages[0]}}" mode="aspectFill" data-id="{{shopDetail.id}}" data-source="{{shopDetail.galleryImages[0]}}" binderror="onNestGalleryImageError"></image>
+                        <image wx:elif="{{shopReady[shopDetail.id]}}" class="nest-detail-photo" src="{{shopDetail.cover}}" mode="aspectFill" data-id="{{shopDetail.id}}" data-attempt="{{shopAttempts[shopDetail.id] || 0}}" binderror="onNestShopImageError"></image>
                         <button wx:elif="{{shopFailed[shopDetail.id]}}" class="nest-image-retry" data-id="{{shopDetail.id}}" catchtap="retryNestShopImage">重试图片</button>
                     </view>
-                    <view class="nest-detail-copy"><text class="nest-detail-name">{{shopDetail.name}}</text><text>{{shopDetail.city}}限定 · {{shopDetail.remark}}</text><text class="nest-detail-price">{{shopDetail.priceText}}</text></view>
+                    <view class="nest-detail-copy">
+                        <view class="nest-detail-title-row">
+                            <text class="nest-detail-name">{{shopDetail.name}}</text>
+                            <text wx:if="{{shopDetail.badge}}" class="nest-detail-badge">{{shopDetail.badge}}</text>
+                        </view>
+                        <text>{{shopDetail.city}}限定{{shopDetail.remark ? ' · ' + shopDetail.remark : ''}}</text>
+                        <view class="nest-detail-price-row">
+                            <text class="nest-detail-price">{{shopDetail.priceText}}</text>
+                            <text wx:if="{{shopDetail.originalPriceText}}" class="nest-detail-origin">{{shopDetail.originalPriceText}}</text>
+                        </view>
+                        <text wx:if="{{shopDetail.spec}}" class="nest-detail-spec">规格：{{shopDetail.spec}}</text>
+                        <view wx:if="{{shopDetail.salesText || shopDetail.stockText}}" class="nest-detail-stats">
+                            <text wx:if="{{shopDetail.salesText}}" class="nest-detail-stat">{{shopDetail.salesText}}</text>
+                            <text wx:if="{{shopDetail.stockText}}" class="nest-detail-stat {{shopDetail.stock === 0 ? 'is-empty' : ''}}">{{shopDetail.stockText}}</text>
+                        </view>
+                    </view>
                     <view wx:if="{{shopDetail.managedDescription && shopDetail.managedDescription !== shopDetail.remark}}" class="nest-detail-copy"><text>{{shopDetail.managedDescription}}</text></view>
                     <image wx:if="{{shopDetail.detailImage && !shopDetailImageFailed}}" src="{{shopDetail.detailImage}}" mode="widthFix" style="display:block;width:100%"
                         lazy-load="{{true}}" data-id="{{shopDetail.id}}" binderror="onNestShopDetailImageError"></image>

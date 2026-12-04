@@ -3,6 +3,7 @@ const shopConfig=Object.freeze({pageSize:20,carouselIntervalMs:5000});
 // Presentation coordinates only. The displayed retail price always comes from the API.
 const shopDetailPriceRegions=Object.freeze({
   "hangzhou-xihu": {
+    "artworkFile": "detail-optimized.6f9fcd2fc201.webp",
     "price": {
       "left": 0.065534,
       "top": 0.611111,
@@ -16,6 +17,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-guihua": {
+    "artworkFile": "detail-optimized.594a444d9c50.webp",
     "price": {
       "left": 0.076456,
       "top": 0.606589,
@@ -29,6 +31,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "suzhou-fengyin": {
+    "artworkFile": "detail-optimized.e739ce12fa61.webp",
     "price": {
       "left": 0.070388,
       "top": 0.615385,
@@ -42,6 +45,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "luoyang-qingyu": {
+    "artworkFile": "detail-optimized.78686458d251.webp",
     "price": {
       "left": 0.074029,
       "top": 0.608527,
@@ -55,6 +59,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-hehua": {
+    "artworkFile": "detail-optimized.681a6e3c672b.webp",
     "price": {
       "left": 0.068293,
       "top": 0.612192,
@@ -68,6 +73,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-jiangnan-lingyu": {
+    "artworkFile": "detail-optimized.e27bab71770a.webp",
     "price": {
       "left": 0.071951,
       "top": 0.612338,
@@ -81,6 +87,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-dingsheng-pengpeng": {
+    "artworkFile": "detail-optimized.48f9c4327ffd.webp",
     "price": {
       "left": 0.07109,
       "top": 0.634712,
@@ -94,6 +101,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "taizhou-jianke": {
+    "artworkFile": "detail-optimized.a1ca16287a1e.webp",
     "price": {
       "left": 0.072967,
       "top": 0.624369,
@@ -107,6 +115,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "shaoxing-jiaoji": {
+    "artworkFile": "detail-optimized.5624b9504ded.webp",
     "price": {
       "left": 0.078571,
       "top": 0.626021,
@@ -120,6 +129,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-taohua": {
+    "artworkFile": "detail-optimized.c3ad8b1ab137.webp",
     "price": {
       "left": 0.078571,
       "top": 0.619351,
@@ -133,6 +143,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-taozhi-cuiniao": {
+    "artworkFile": "detail-optimized.af8bf327c5da.webp",
     "price": {
       "left": 0.067734,
       "top": 0.618802,
@@ -146,6 +157,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-dongpo": {
+    "artworkFile": "detail-optimized.69e47cb2cff2.webp",
     "price": {
       "left": 0.076456,
       "top": 0.609819,
@@ -159,6 +171,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-aiqing": {
+    "artworkFile": "detail-optimized.afdc26d75e2c.webp",
     "price": {
       "left": 0.065534,
       "top": 0.616279,
@@ -172,6 +185,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "suzhou-zhufeng": {
+    "artworkFile": "detail-optimized.051603cc155a.webp",
     "price": {
       "left": 0.070388,
       "top": 0.608527,
@@ -185,6 +199,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "suzhou-30903": {
+    "artworkFile": "detail-optimized.c985d7823b9a.webp",
     "price": {
       "left": 0.057039,
       "top": 0.611538,
@@ -198,6 +213,7 @@ const shopDetailPriceRegions=Object.freeze({
     }
   },
   "hangzhou-baitou-gaojie": {
+    "artworkFile": "detail-optimized.cddfbd200347.webp",
     "price": {
       "left": 0.0775862069,
       "top": 0.6098191214,
@@ -220,6 +236,7 @@ const shopDetailPriceRegions=Object.freeze({
     ]
   },
   "hangzhou-jigong": {
+    "artworkFile": "detail-optimized.6a6e782c8bdf.webp",
     "price": {
       "left": 0.0775862069,
       "top": 0.6098191214,
