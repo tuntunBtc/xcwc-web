@@ -22,7 +22,7 @@
       </picker>
     </view>
     <view wx:if="{{characterDiary && !paperEditing}}" class="ai-gen-notice" role="note">
-      <text class="ai-gen-notice-tag">AI生成</text><text>小鸟日记、回信与留言由腾讯混元人工智能生成，仅供参考</text>
+      <text>小鸟日记与留言由 AI 生成，仅供参考</text>
     </view>
     <view class="folio-wrap" style="height:{{paperEditing && paperVisibleHeight ? paperEditorHeight : paperHeight}}px;">
       <view wx:if="{{paperFold.step}}" class="folio-sheet folio-peek" aria-hidden="true">

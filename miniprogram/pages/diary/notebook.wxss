@@ -95,14 +95,11 @@
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
 .folio-frame .folio-ai-action[disabled] .folio-ai-pill{color:rgba(255,255,255,.72);}
-/* AI 生成显著标识：脱离 flex 流，贴底放在 AI 按钮上方，不影响信纸版式。 */
+/* AI 生成显著标识：脱离 flex 流，位于底部按钮下方居中，不影响信纸版式。 */
 .ai-gen-notice {
-  position:absolute;left:6.2%;right:6.2%;bottom:calc(env(safe-area-inset-bottom) + 8vh + 92rpx);
-  display:flex;align-items:center;gap:10rpx;z-index:2;pointer-events:none;
-  font-family:system-ui,-apple-system,"PingFang SC",sans-serif;font-size:20rpx;line-height:1.35;color:#5b4636;
-}
-.ai-gen-notice-tag {
-  flex:none;padding:3rpx 12rpx;border-radius:20rpx;color:#fff;background:#8a6a3f;font-size:19rpx;font-weight:600;letter-spacing:1rpx;
+  position:absolute;left:6.2%;right:6.2%;bottom:calc(env(safe-area-inset-bottom) + 18rpx);
+  text-align:center;z-index:2;pointer-events:none;
+  font-family:system-ui,-apple-system,"PingFang SC",sans-serif;font-size:21rpx;line-height:1.35;color:#8a7866;
 }
 /* AI 生成内容行内标识：浮层内小鸟留言/回信/日记正文，仅宠物日记场景展示。 */
 .ai-gen-inline {
