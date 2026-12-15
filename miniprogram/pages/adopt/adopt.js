@@ -27,6 +27,21 @@ function label(value, fallback) {
     return typeof value === 'string' && value.trim() ? value.trim() : fallback;
 }
 
+function extractCodeFromText(raw) {
+    let text = String(raw || '').trim();
+    if (!text) return '';
+    try { text = decodeURIComponent(text).trim(); } catch (e) {}
+    const match = /(?:[?&#]|^)(?:code|birdCode|bird)=([^&#\s]+)/i.exec(text);
+    if (match && match[1]) {
+        try { return decodeURIComponent(match[1]).trim().toUpperCase(); } catch (e) { return match[1].trim().toUpperCase(); }
+    }
+    const sceneMatch = /(?:[?&#]|^)scene=([^&#\s]+)/i.exec(text);
+    if (sceneMatch && sceneMatch[1]) {
+        try { return decodeURIComponent(sceneMatch[1]).trim().toUpperCase(); } catch (e) { return sceneMatch[1].trim().toUpperCase(); }
+    }
+    return text.toUpperCase();
+}
+
 function readBottomInsetPx() {
     try {
         const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
@@ -43,6 +58,7 @@ Page(cloudUI.page({
         bottomInset: 0,
         showBackLink: false,
         birdCode: '',
+        codeInput: '',
         ready: false,
         osmanthusAdoption: false,
         alreadyMine: false,
@@ -107,49 +123,53 @@ Page(cloudUI.page({
         }
         const mine = snapshot.pets.find(p => p.birdId === bird.id);
         const alreadyMine = !!mine;
+        const takenByOther = !alreadyMine && !!bird.claimed;
         const alreadyHaveBird = false;
         const nickname = alreadyMine ? mine.nickname : this.data.nicknameInput || bird.name;
         this.bird = bird;
         this.randomIndex = 0;
         this.setData({
-            ready: !alreadyHaveBird,
+            ready: !alreadyHaveBird && !takenByOther,
             alreadyMine: alreadyMine,
+            takenByOther: takenByOther,
             alreadyHaveBird: alreadyHaveBird,
             birdName: bird.name,
             cityText: bird.city,
             styleText: bird.style,
             skinText: bird.skin,
             nicknameInput: chars(nickname).slice(0, 6).join(''),
-            heading: alreadyMine ? '它已经住进你的小窝啦' : (alreadyHaveBird ? '你的小窝已有一位伙伴' : '给小鸟取个名字吧～'),
-            buttonText: alreadyMine ? '回小窝，看看它' : '孵化并领养',
-            buttonDisabled: false,
-            notice: alreadyHaveBird ? ERROR_TEXT.BIRD_ALREADY_PRESENT : '',
-            noticeKind: 'info',
+            heading: alreadyMine ? '它已经住进你的小窝啦' : (takenByOther ? '这只小鸟已经有主人啦' : (alreadyHaveBird ? '你的小窝已有一位伙伴' : '给小鸟取个名字吧～')),
+            buttonText: alreadyMine ? '回小窝，看看它' : (takenByOther ? '这只小鸟已经有主人啦' : '孵化并领养'),
+            buttonDisabled: takenByOther,
+            notice: takenByOther ? '这只小鸟已经被领养啦，如需核实归属请联系工作人员。' : (alreadyHaveBird ? ERROR_TEXT.BIRD_ALREADY_PRESENT : ''),
+            noticeKind: takenByOther ? 'error' : 'info',
             retryVisible: false,
-            actionNote: '插画为示意 · 确认领养后保存到微信账号，可换手机恢复。',
+            actionNote: takenByOther ? '' : '插画为示意 · 确认领养后保存到微信账号，可换手机恢复。',
         });
     },
 
-    load() {
+    load(overrideCode) {
         this.cancelLookup();
         const version = this.lookupVersion;
-        const code = entry.readBirdCode(this.entryOptions) || '';
+        const code = overrideCode !== undefined
+            ? extractCodeFromText(overrideCode)
+            : (entry.readBirdCode(this.entryOptions) || '');
         const nicknameInput = this.data.birdCode === code ? this.data.nicknameInput : '';
         this.bird = null;
         this.setData({
-            birdCode: code, ready: false, alreadyMine: false, alreadyHaveBird: false,
+            birdCode: code, codeInput: code, ready: false, alreadyMine: false, takenByOther: false, alreadyHaveBird: false,
             osmanthusAdoption: isOsmanthus(code),
             birdName: '等待识别', cityText: '—', styleText: '—', skinText: '—',
             nicknameInput: nicknameInput, validation: '', heading: '给小鸟取个名字吧～',
-            buttonText: '正在读取资料…', buttonDisabled: true,
+            buttonText: code ? '正在读取资料…' : '请先输入或扫描领养码', buttonDisabled: true,
             notice: '', retryVisible: false, actionNote: '',
         });
         if (!code) {
-            this.showLookupError('请碰一碰实体小鸟，并打开系统弹出的领取链接。', false);
+            this.setData({ notice: '请输入或扫描包装盒内的领养码，识别后即可领养。', noticeKind: 'info', retryVisible: false });
             return;
         }
         if (!entry.isManufacturingCode(code)) {
-            this.showLookupError(ERROR_TEXT.INVALID_CODE, false);
+            this.showLookupError('领养码格式不正确，请核对盒内编码后重试。', false);
             return;
         }
         const base = apiRoot(config.API_BASE);
@@ -190,6 +210,7 @@ Page(cloudUI.page({
                             cityCode: label(bird.cityCode, ''),
                             style: label(bird.typeName, '—'),
                             skin: label(bird.skinName, '—'),
+                            claimed: !!bird.claimed,
                         });
                     }
                 },
@@ -200,8 +221,73 @@ Page(cloudUI.page({
         }
     },
 
+    refresh() {
+        if (this.unloaded || !this.bird || !this.data.birdCode) return;
+        this.showBird(this.data.birdCode, this.bird);
+    },
+
+    handleCodeInput(event) {
+        if (this.data.submitting) return;
+        const raw = String(event.detail.value || '').trim();
+        const normalized = extractCodeFromText(raw);
+        if (normalized !== this.data.birdCode) {
+            this.cancelLookup();
+            this.bird = null;
+            this.setData({
+                codeInput: raw,
+                ready: false,
+                alreadyMine: false,
+                takenByOther: false,
+                buttonDisabled: true,
+                buttonText: normalized ? '请点查询确认领养码' : '请先输入或扫描领养码',
+                notice: normalized ? '领养码已修改，请点击「查询」读取对应小鸟资料。' : '请输入或扫描包装盒内的领养码，识别后即可领养。',
+                noticeKind: 'info',
+                retryVisible: false,
+                actionNote: '',
+            });
+            return;
+        }
+        this.setData({ codeInput: raw });
+    },
+
+    handleCodeLookup() {
+        if (this.data.submitting) return;
+        const code = extractCodeFromText(this.data.codeInput);
+        if (!code) {
+            wx.showToast({ title: '请输入或扫描领养码', icon: 'none' });
+            return;
+        }
+        this.load(code);
+    },
+
+    handleScanCode() {
+        if (this.data.submitting) return;
+        if (typeof wx.scanCode !== 'function') {
+            wx.showToast({ title: '当前环境不支持扫码，请手动输入', icon: 'none' });
+            return;
+        }
+        wx.scanCode({
+            onlyFromCamera: false,
+            success: (res) => {
+                if (this.unloaded) return;
+                const scanned = extractCodeFromText(res.result || res.path || '');
+                if (!scanned) {
+                    wx.showToast({ title: '未识别到有效领养码', icon: 'none' });
+                    return;
+                }
+                this.load(scanned);
+            },
+            fail: (err) => {
+                if (this.unloaded) return;
+                const msg = String((err && err.errMsg) || '');
+                if (msg.includes('cancel')) return;
+                wx.showToast({ title: '扫码未成功，可手动输入领养码', icon: 'none' });
+            },
+        });
+    },
+
     handleRetry() {
-        if (this.data.retryVisible) this.load();
+        if (this.data.retryVisible) this.load(this.data.birdCode || this.data.codeInput);
     },
 
     handleBack() {
@@ -263,6 +349,12 @@ Page(cloudUI.page({
         this.setData({ submitting: true, buttonDisabled: true, buttonText: '正在领取…' });
         const result = await cloudUI.run(this, () => store.adopt(this.bird.id, nickname));
         if (!result) { if (!this.unloaded) this.setData({ submitting: false, buttonDisabled: false }); return; }
+        if (result.error === 'BIRD_ALREADY_ADOPTED' && this.bird) {
+            this.bird = Object.assign({}, this.bird, { claimed: true });
+            this.setData({ submitting: false });
+            this.showBird(this.data.birdCode, this.bird);
+            return;
+        }
         if (result.error) {
             this.setData({ submitting: false, buttonDisabled: false, buttonText: '孵化并领养' });
             if (result.error === 'BIRD_ALREADY_PRESENT') this.showBird(this.data.birdCode, this.bird);

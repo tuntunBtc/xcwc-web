@@ -335,18 +335,34 @@ function createCloudStore(platform, config) {
         try {
             if (Date.now() < retryAt) throw { error: 'RATE_LIMITED', uncertain: true };
             let result, fromLookup = false;
-            if (lookup) {
+            // 放弃回执保存在领养历史中，重发同一请求即可取回，不能使用养成操作查询。
+            const releasing = op.path.endsWith('/release');
+            if (lookup && !releasing) {
                 try { result = await request('/me/operations/' + op.body.requestId, 'GET', null, c); fromLookup = true; }
                 catch (e) { if (e.error !== 'OPERATION_NOT_FOUND') throw { ...e, uncertain: true }; }
             }
             guard(c);
             if (!fromLookup) result = await request(op.path, 'POST', op.body, c);
+            if (releasing) {
+                guard(c);
+                if (!result || result.outcome !== 'SUCCEEDED' || result.released !== true ||
+                    result.requestId !== op.body.requestId || result.bindingId !== op.petId ||
+                    result.ownershipId !== op.body.ownershipId) throw { error: 'INVALID_RESPONSE', uncertain: true };
+                synced = false;
+                persistPending(null);
+                data.items = data.items.filter(p => p.petId !== op.petId || p.ownershipId !== op.body.ownershipId);
+                if (!selected()) data.selected = data.items[0]?.petId || '';
+                save();
+                try { await refreshInternal(c); } catch (e) { guard(c); lastError = e.error; }
+                guard(c); emit();
+                return { error: null, data: result };
+            }
             return await finish(result, c, op, fromLookup);
         } catch (e) {
             if (!current(c)) return failure({ error: 'CONTEXT_CHANGED' });
             if (!e.uncertain && e.error !== 'LOGIN_REQUIRED') {
                 persistPending(null);
-                if (['PET_VERSION_CONFLICT', 'SUPPLY_DAY_CHANGED', 'PET_NOT_FOUND', 'BIRD_INACTIVE'].includes(e.error)) {
+                if (op.path.endsWith('/release') || ['PET_VERSION_CONFLICT', 'SUPPLY_DAY_CHANGED', 'PET_NOT_FOUND', 'BIRD_INACTIVE'].includes(e.error)) {
                     synced = false;
                     try { await refreshInternal(c); } catch (ignored) { /* 保留只读快照 */ }
                 }
@@ -460,6 +476,13 @@ function createCloudStore(platform, config) {
         }
         return diaryRequest(petId, '/' + day + '/letters/' + encodeURIComponent(letterId) + '/read', 'POST');
     }
+    async function releasePet(petId, ownershipId) {
+        const pet = data.items.find(item => item.petId === petId);
+        if (!pet) return { error: 'PET_NOT_FOUND' };
+        if (!ownershipId || !/^[0-9a-f]{32}$/.test(ownershipId)) return { error: 'REFRESH_REQUIRED' };
+        if (pet.ownershipId !== ownershipId) return { error: 'OWNERSHIP_CHANGED' };
+        return transact('/me/pets/' + encodeURIComponent(petId) + '/release', { ownershipId }, petId);
+    }
     function reset() {
         if (pending || busy) return { error: 'RESULT_PENDING' };
         if (!session) return { error: null };
@@ -488,6 +511,7 @@ function createCloudStore(platform, config) {
         getExperienceGeneration: () => epoch,
         verifyWechatSession: async () => { const r = await refresh(); return !r.error ? 'valid' : r.error === 'LOGIN_REQUIRED' ? 'expired' : 'unknown'; },
         adopt: (birdId, nickname) => transact('/me/pets/adopt', { birdId, nickname }),
+        releasePet,
         rename: nickname => action('RENAME', { nickname: String(nickname).trim() }),
         feed: () => action('FEED'), water: () => action('WATER'), pet: () => action('PET'), clean: () => action('CLEAN'),
         supply: () => action('CLAIM_SUPPLY', { expectedDate: selected() && selected().businessDate }),

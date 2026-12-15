@@ -48,6 +48,7 @@ module.exports = {
                 }));
                 if (this.warmTicket === ticket && this.nestCanWarm() && ['wifi','ethernet','4g','5g'].includes(type)) {
                     await this.warmNestCatalog();
+                    if (typeof this.warmNestVideos === 'function') this.warmNestVideos();
                 }
             } catch {
                 // Optional work must never interrupt a manual open or surface a network error.

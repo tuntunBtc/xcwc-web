@@ -1,10 +1,9 @@
 'use strict';
 
 const catalog = require('../../utils/shop-catalog');
-const cart = require('../../utils/cart-storage');
 const collection = require('../../utils/collection-media');
 
-const cityOrder = ['hangzhou', 'suzhou', 'shaoxing', 'taizhou', 'luoyang'];
+const cityOrder = ['zj-hz', 'js-sz', 'zj-sx', 'zj-tz', 'ha-ly', 'ah-hs', 'js-yz', 'hangzhou', 'suzhou', 'shaoxing', 'taizhou', 'luoyang'];
 
 function shelvesFor(products) {
     const groups = new Map();
@@ -14,12 +13,6 @@ function shelvesFor(products) {
     }
     const ordered = [...cityOrder, ...Array.from(groups.keys()).filter(code => !cityOrder.includes(code))];
     return ordered.map(code => groups.get(code)).filter(Boolean);
-}
-
-function selection(ids) {
-    const selected = {};
-    for (const id of ids) selected[id] = true;
-    return selected;
 }
 
 function setTabCovered(page, covered) {
@@ -32,10 +25,19 @@ function setTabCovered(page, covered) {
     apply(page.getTabBar(apply));
 }
 
+function isReleaseVersion() {
+    try {
+        return typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function' &&
+            wx.getAccountInfoSync()?.miniProgram?.envVersion === 'release';
+    } catch {
+        return false;
+    }
+}
+
 module.exports = {
     async warmNestShopCovers(warm) {
-        if (!collection.loadShopCovers) return;
-        const products = catalog.local().products.filter(product => product.cityCode === cityOrder[0]).slice(0, 3);
+        if (isReleaseVersion() || !collection.loadShopCovers) return;
+        const products = (shelvesFor(catalog.local().products)[0]?.products || []).slice(0, 3);
         for (const product of products) {
             if (this.catalogWarmup !== warm || !this.cloudVisible || this.data.sheet ||
                 (this.nestCanWarm && !this.nestCanWarm())) break;
@@ -48,14 +50,14 @@ module.exports = {
     },
 
     openNestShop() {
-        if (!this.cloudVisible || this.data.sheet) return;
+        if (isReleaseVersion() || !this.cloudVisible || this.data.sheet) return;
         if (this.data.corgiMenuOpen) this.setCorgiMenu(false);
         const session = { loading: new Set(), attempts: {}, rowOffsets: {} };
         this.nestShopSession = session;
         setTabCovered(this, true);
         this.openSheet({ type: 'nestShop' });
         this.setData({
-            shopShelves: [], shopDetail: null, shopSelected: {}, shopCatalogState: '',
+            shopShelves: [], shopDetail: null, shopCatalogState: '',
             shopReady: {}, shopFailed: {}, shopAttempts: {}, shopRowTargets: {},
         });
         if (catalog.configured()) this.loadNestShopCatalog();
@@ -83,10 +85,8 @@ module.exports = {
         session.shelves = shelvesFor(snapshot.products);
         session.loading = new Set();
         session.attempts = {};
-        let ids;
-        try { ids = cart.normalize(cart.read(), snapshot.products); } catch { ids = []; }
         this.setData({
-            shopShelves: session.shelves, shopDetail: null, shopSelected: selection(ids),
+            shopShelves: session.shelves, shopDetail: null,
             shopReady: {}, shopFailed: {}, shopAttempts: {},
             shopCatalogState: snapshot.state === 'live' && !snapshot.products.length ? 'empty' : snapshot.state,
         }, () => {
@@ -213,21 +213,11 @@ module.exports = {
         }).exec();
     },
 
-    toggleNestShopProduct(e) {
+    buyNestShopProduct(e) {
         const id = e.currentTarget.dataset.id;
-        const snapshot = this.nestShopSession?.catalog;
-        if (!snapshot?.byId.has(id)) return;
-        let ids;
-        try { ids = cart.normalize(cart.read(), snapshot.products); }
-        catch { wx.showToast({ title: '购物车读取失败，请重试', icon: 'none' }); return; }
-        const adding = ids.indexOf(id) < 0;
-        const next = adding ? ids.concat(id) : ids.filter(value => value !== id);
-        if (!cart.write(next)) {
-            wx.showToast({ title: '购物车未保存，请重试', icon: 'none' });
-            return;
-        }
-        this.setData({ shopSelected: selection(next) });
-        wx.showToast({ title: adding ? '已加入购物车' : '已移出购物车', icon: 'none', duration: 1100 });
+        const product = this.nestShopSession?.catalog?.byId.get(id) || this.data.shopDetail;
+        if (!product) return;
+        catalog.openTaobaoPurchase(product);
     },
 
     startNestShopDrag(e) { this.nestShopDragY = e.touches[0].clientY; },

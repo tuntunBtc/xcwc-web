@@ -38,8 +38,34 @@
         </view>
 
         <view class="form">
+            <view class="code-section">
+                <view class="code-label-row">
+                    <text class="code-label">领养码</text>
+                    <text class="code-hint">可扫盒内二维码或手动编辑</text>
+                </view>
+                <view class="code-field">
+                    <input
+                        class="code-input"
+                        value="{{codeInput}}"
+                        maxlength="64"
+                        disabled="{{submitting}}"
+                        placeholder="输入或扫描盒内领养码"
+                        placeholder-class="name-placeholder"
+                        confirm-type="search"
+                        bindinput="handleCodeInput"
+                        bindconfirm="handleCodeLookup"
+                    />
+                    <view wx:if="{{!submitting}}" class="code-action-btn" role="button" bindtap="handleScanCode">
+                        <text>扫一扫</text>
+                    </view>
+                    <view wx:if="{{!submitting}}" class="code-action-btn code-lookup-btn" role="button" bindtap="handleCodeLookup">
+                        <text>查询</text>
+                    </view>
+                </view>
+            </view>
+
             <text class="name-heading">{{heading}}</text>
-            <view class="name-field">
+            <view wx:if="{{!takenByOther}}" class="name-field">
                 <input
                     class="name-input"
                     value="{{nicknameInput}}"
@@ -55,11 +81,11 @@
             </view>
             <text wx:if="{{validation}}" class="validation">{{validation}}</text>
 
-            <view class="adopt-button {{buttonDisabled || (!alreadyMine && !cloudStatus.canOperate) ? 'is-disabled' : ''}}" bindtap="handleAdopt">
+            <view wx:if="{{!takenByOther}}" class="adopt-button {{buttonDisabled || (!alreadyMine && !cloudStatus.canOperate) ? 'is-disabled' : ''}}" bindtap="handleAdopt">
                 <image class="adopt-button-art" src="/pages/adopt/assets/button.webp" mode="aspectFill"></image>
                 <text class="adopt-button-text">{{buttonText}}</text>
             </view>
-            <text class="action-note">{{actionNote}}</text>
+            <text wx:if="{{actionNote}}" class="action-note">{{actionNote}}</text>
         </view>
         <view class="footer" style="padding-bottom: {{bottomInset}}px;">
             <view wx:if="{{showBackLink || (notice && noticeKind === 'error')}}" class="back-link" bindtap="handleBack">

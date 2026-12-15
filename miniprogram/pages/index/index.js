@@ -9,6 +9,7 @@ const nestLayout = require('../../utils/nest-layout');
 const nestShop = require('./nest-shop');
 const nestCatalog = require('./nest-catalog');
 const mediaBase = require('../../utils/corgi-media-base');
+const videoCache = require('../../utils/video-cache');
 const nestInteractions = require('../../utils/nest-interactions');
 const nestFoot = require('../../utils/nest-foot');
 const cloudUI = require('../../utils/cloud-ui');
@@ -105,6 +106,7 @@ Page(cloudUI.page({
         defaultOsmanthusAvatar: require('../../utils/api-root').assetUrl('/bird/v1/content/assets/ccff4d24b61965127a42f0e6a2921e1a'),
         birdScenePoster: BIRD_AWAKE_POSTER,
         corgiAction: 'bird-awake',
+        corgiActiveToken: 0,
         corgiClips: [],
         corgiPlaying: false,
         corgiMenuOpen: false,
@@ -196,10 +198,54 @@ Page(cloudUI.page({
         this.setData({ corgiMenuOpen: open });
         const bar = this.getTabBar && this.getTabBar();
         if (bar) bar.setData({ corgiMenuOpen: open });
+        if (open && this.cloudVisible) {
+            this.warmCorgiMenuVideos();
+        }
         if (!open && this.cloudVisible && this.data.osmanthusBackdropActive) {
             this.birdSleepAnchorAt = Date.now();
         }
         this.scheduleBirdSleep();
+    },
+
+    resolveClipUrl(key, bird) {
+        const published = bird && this.nestPet ? this.publishedAction(key) : null;
+        if (published) return { url: published.url, poster: published.poster || this.nestPoster, sound: published.sound };
+        if (bird && this.nestPet) return null;
+        const poster = bird
+            ? (key === 'bird-sleeping' || key === 'bird-wake' ? BIRD_SLEEPING_POSTER : BIRD_AWAKE_POSTER)
+            : this.data.corgiPoster;
+        return { url: corgiMediaUrl(key + '.mp4'), poster, sound: !['idle', 'bird-sleeping'].includes(key) };
+    },
+
+    warmNestVideos() {
+        const bird = !!this.data.osmanthusBackdropActive;
+        const keys = bird
+            ? ['bird-awake', 'bird-eat', 'bird-doze', 'bird-sleeping', 'bird-wake']
+            : ['idle', 'touch_response', 'eating', 'wagging-tail'];
+        const urls = [];
+        for (const key of keys) {
+            const info = this.resolveClipUrl(key, bird);
+            if (!info) continue;
+            if (info.poster) videoCache.preloadImage(info.poster);
+            if (info.url) urls.push(info.url);
+        }
+        videoCache.preload(urls, {
+            isActive: () => !this.nestUnloaded && this.cloudVisible && !this.data.sheet,
+        });
+    },
+
+    warmCorgiMenuVideos() {
+        const actions = this.data.corgiActions || [];
+        const bird = this.data.corgiCategory === 'bird';
+        const urls = [];
+        for (const item of actions) {
+            if (!item || !item.key || item.key === 'close') continue;
+            const info = this.resolveClipUrl(item.key, bird);
+            if (info && info.url) urls.push(info.url);
+        }
+        videoCache.preload(urls, {
+            isActive: () => !this.nestUnloaded && this.cloudVisible && this.data.corgiMenuOpen && !this.data.sheet,
+        });
     },
 
     toggleOsmanthusBackdrop() {
@@ -275,6 +321,8 @@ Page(cloudUI.page({
     staticBird() {
         this.pauseCorgiVideo();
         clearTimeout(this.corgiLoadTimer);
+        clearTimeout(this.corgiRetireTimer);
+        this.corgiRetireTimer = null;
         clearTimeout(this.birdSleepTimer);
         this.corgiToken = (this.corgiToken || 0) + 1;
         this.birdWakePending = false;
@@ -313,7 +361,7 @@ Page(cloudUI.page({
             this.nestBindings = actions;
             if (this.data.corgiCategory === 'bird') this.setData({corgiActions:this.birdMenu()});
             if (!this.data.osmanthusBackdropActive || this.data.corgiJob) return;
-            const clip = this.data.corgiClips[0], current = this.publishedAction(this.data.corgiAction);
+            const clip = this.currentCorgiClip(), current = this.publishedAction(this.data.corgiAction);
             if (clip && current?.url === clip.url && current.sound === clip.sound) return;
             if (this.publishedAction('bird-awake')) this.showBirdClip('bird-awake');
             else this.staticBird();
@@ -346,6 +394,7 @@ Page(cloudUI.page({
         if (!this.cloudVisible || !this.data.corgiMenuOpen || category === this.data.corgiCategory) return;
         if (!Object.prototype.hasOwnProperty.call(MENU_ACTIONS, category)) return;
         this.setData({ corgiCategory: category, corgiActions: category === 'bird' ? this.birdMenu() : MENU_ACTIONS[category] });
+        this.warmCorgiMenuVideos();
     },
 
     selectCorgiJob(event) {
@@ -403,14 +452,23 @@ Page(cloudUI.page({
         if (key === 'idle') wx.showToast({ title: '待机', icon: 'none', duration: 800 });
     },
 
+    currentCorgiClip() {
+        const clips = this.data.corgiClips || [];
+        if (!clips.length) return null;
+        return clips.find(c => c.token === this.corgiToken) || clips[clips.length - 1];
+    },
+
     pauseCorgiVideo() {
-        if (!this.data.corgiClips.length) return;
-        try { wx.createVideoContext('corgi-player', this).pause(); } catch (error) { /* ignore */ }
+        const clips = this.data.corgiClips || [];
+        for (const clip of clips) {
+            try { wx.createVideoContext('corgi-player-' + clip.token, this).pause(); } catch (error) { /* ignore */ }
+        }
     },
 
     playCorgiVideo() {
-        if (!this.data.corgiClips.length) return;
-        try { wx.createVideoContext('corgi-player', this).play(); } catch (error) { /* ignore */ }
+        const clip = this.currentCorgiClip();
+        if (!clip) return;
+        try { wx.createVideoContext('corgi-player-' + clip.token, this).play(); } catch (error) { /* ignore */ }
     },
 
     armCorgiWatchdog(token, timeoutMs) {
@@ -448,7 +506,7 @@ Page(cloudUI.page({
                 return;
             }
         }
-        const clip = this.data.corgiClips[0];
+        const clip = this.currentCorgiClip();
         if (clip) {
             if (!this.data.corgiPlaying) {
                 this.armCorgiWatchdog(clip.token, CORGI_LOAD_TIMEOUT_MS);
@@ -474,14 +532,35 @@ Page(cloudUI.page({
         this.corgiPausedBySheet = !!this.data.sheet;
         clearTimeout(this.corgiLoadTimer);
         this.corgiLoadTimer = null;
-        const published = bird && this.nestPet ? this.publishedAction(key) : null;
-        if (bird && this.nestPet && !published) return this.staticBird();
+        clearTimeout(this.corgiRetireTimer);
+        this.corgiRetireTimer = null;
+        const info = this.resolveClipUrl(key, bird);
+        if (!info) return this.staticBird();
+        const remoteUrl = info.url;
+        if (retryCount > 0) videoCache.invalidate(remoteUrl);
+        const resolvedUrl = videoCache.resolve(remoteUrl);
+        const nextClip = {
+            key,
+            token,
+            loop,
+            url: resolvedUrl,
+            remoteUrl,
+            poster: info.poster,
+            sound: info.sound,
+            visible: false,
+        };
+        // A/B 双缓冲：同场景切换时保留上一条已出画的旧视频在底层，直到新视频出首帧后再延迟卸载，避免黑屏或闪回底图。
+        const prevVisible = bird === this.data.osmanthusBackdropActive && !this.data.sheet
+            ? (this.data.corgiClips || []).find(c => c.visible)
+            : null;
+        const nextClips = prevVisible ? [prevVisible, nextClip] : [nextClip];
         this.setData({
             corgiAction: key,
+            corgiActiveToken: token,
             osmanthusBackdropActive: bird,
-            birdScenePoster: published ? (published.poster || this.nestPoster) : (key === 'bird-sleeping' || key === 'bird-wake' ? BIRD_SLEEPING_POSTER : BIRD_AWAKE_POSTER),
+            birdScenePoster: bird ? info.poster : this.data.birdScenePoster,
             corgiPlaying: false,
-            corgiClips: [{ key, token, loop, url: published ? published.url : corgiMediaUrl(key + '.mp4'), sound: published ? published.sound : !['idle','bird-sleeping'].includes(key) }],
+            corgiClips: nextClips,
         });
         if (!this.data.sheet) {
             this.armCorgiWatchdog(token, CORGI_LOAD_TIMEOUT_MS);
@@ -502,7 +581,7 @@ Page(cloudUI.page({
             this.pauseCorgiVideo();
             return;
         }
-        const clip = this.data.corgiClips[0];
+        const clip = this.currentCorgiClip();
         if (!clip) return;
         const currentTime = Number(event.detail?.currentTime);
         const hasTime = Number.isFinite(currentTime);
@@ -512,7 +591,19 @@ Page(cloudUI.page({
         const advanced = hasTime && (prevTime === null || currentTime > prevTime + 0.01 || wrapped);
         if (!firstFrame && !advanced) return;
         if (hasTime) this.corgiLastCurrentTime = currentTime;
-        if (firstFrame) this.setData({ corgiPlaying: true }, () => this.scheduleNestWarmup());
+        if (firstFrame) {
+            const updatedClips = (this.data.corgiClips || []).map(c => c.token === token ? { ...c, visible: true } : c);
+            this.setData({ corgiPlaying: true, corgiClips: updatedClips }, () => this.scheduleNestWarmup());
+            if (updatedClips.length > 1) {
+                clearTimeout(this.corgiRetireTimer);
+                this.corgiRetireTimer = setTimeout(() => {
+                    this.corgiRetireTimer = null;
+                    if (this.nestUnloaded || token !== this.corgiToken) return;
+                    const active = (this.data.corgiClips || []).find(c => c.token === token);
+                    if (active) this.setData({ corgiClips: [active] });
+                }, 120);
+            }
+        }
         if (clip.loop || this.data.osmanthusBackdropActive) {
             this.armCorgiWatchdog(token, clip.loop ? CORGI_LOOP_STALL_MS : CORGI_CLIP_STALL_MS);
         } else {
@@ -523,7 +614,8 @@ Page(cloudUI.page({
 
     onCorgiEnded(event) {
         const token = Number(event.currentTarget.dataset.token);
-        if (token !== this.corgiToken || !this.cloudVisible || this.data.corgiClips[0]?.loop) return;
+        const clip = this.currentCorgiClip();
+        if (token !== this.corgiToken || !this.cloudVisible || clip?.loop) return;
         if (this.data.sheet) {
             this.corgiDeferredOutcome = { token, type: 'ended' };
             return;
@@ -559,8 +651,13 @@ Page(cloudUI.page({
         if (token !== this.corgiToken || !this.cloudVisible) return;
         clearTimeout(this.corgiLoadTimer);
         this.corgiLoadTimer = null;
+        clearTimeout(this.corgiRetireTimer);
+        this.corgiRetireTimer = null;
         if (this.data.sheet) return;
-        const clip = this.data.corgiClips[0];
+        const clip = this.currentCorgiClip();
+        if (clip && clip.remoteUrl && clip.url !== clip.remoteUrl) {
+            videoCache.invalidate(clip.remoteUrl);
+        }
         if (clip?.loop) {
             if ((this.corgiRetryCount || 0) < CORGI_LOOP_MAX_RETRIES) {
                 this.mountCorgiClip(clip.key, true, this.data.osmanthusBackdropActive, (this.corgiRetryCount || 0) + 1);
@@ -587,6 +684,8 @@ Page(cloudUI.page({
     stopCorgiScene() {
         clearTimeout(this.corgiLoadTimer);
         this.corgiLoadTimer = null;
+        clearTimeout(this.corgiRetireTimer);
+        this.corgiRetireTimer = null;
         clearTimeout(this.birdSleepTimer);
         this.birdSleepTimer = null;
         this.birdWakePending = false;
@@ -594,9 +693,10 @@ Page(cloudUI.page({
         this.corgiDeferredOutcome = null;
         this.corgiRetryCount = 0;
         this.corgiLastCurrentTime = null;
-        if (this.data.corgiClips.length) this.pauseCorgiVideo();
-        if (this.data.corgiClips.length) {
-            try { wx.createVideoContext('corgi-player', this).stop(); } catch (error) { /* ignore */ }
+        const clips = this.data.corgiClips || [];
+        for (const clip of clips) {
+            try { wx.createVideoContext('corgi-player-' + clip.token, this).pause(); } catch (error) { /* ignore */ }
+            try { wx.createVideoContext('corgi-player-' + clip.token, this).stop(); } catch (error) { /* ignore */ }
         }
         this.corgiToken = (this.corgiToken || 0) + 1;
         this.setCorgiMenu(false);
@@ -842,12 +942,15 @@ Page(cloudUI.page({
             useFinalNestPoster: s.hasBird && isOsmanthus(code) &&
                 (!this.brandBundle || avatar.endsWith(OSMANTHUS_LEGACY_NORMAL)),
             sparkDisplay: presentSpark(s, store.status()),
-            pets: (s.pets || []).map(pet => ({
-                ...pet,
-                avatar: pet.petId === s.petId ? avatar : birdAvatar(pet.birdCode),
-                sparkLevel: pet.spark?.level ?? null,
-                sparkLit: pet.spark?.status === 'ACTIVE',
-            })).sort((a, b) => (b.sparkLevel ?? -1) - (a.sparkLevel ?? -1)),
+            pets: (s.pets || []).map(pet => {
+                const choice = (this.data.previewChoices || []).find(c => c.characterId && c.characterId === pet.characterId);
+                return {
+                    ...pet,
+                    avatar: (pet.petId === s.petId && avatar) || birdAvatar(pet.birdCode) || (choice && choice.avatar) || '',
+                    sparkLevel: pet.spark?.level ?? null,
+                    sparkLit: pet.spark?.status === 'ACTIVE',
+                };
+            }).sort((a, b) => (b.sparkLevel ?? -1) - (a.sparkLevel ?? -1)),
             selectedPetId: s.petId, cleaning: s.cleaning,
             testAdoptions: TEST_ADOPTIONS.map(({ key, name, code }) => ({
                 key, name, owned: !!s.pets?.some(pet => pet.birdCode === code),
@@ -1621,6 +1724,62 @@ Page(cloudUI.page({
         this.dismissSheet();
         await store.selectPet(event.currentTarget.dataset.id);
         this.refresh();
+    },
+    onOpenAdopt() {
+        this.dismissSheet();
+        wx.navigateTo({
+            url: '/pages/adopt/adopt',
+            fail: () => { if (!this.nestUnloaded) this.showToast('领养页暂时打不开，请重试'); },
+        });
+    },
+    onOpenAdoptFromMenu() {
+        this.setCorgiMenu(false);
+        wx.navigateTo({
+            url: '/pages/adopt/adopt',
+            fail: () => { if (!this.nestUnloaded) this.showToast('领养页暂时打不开，请重试'); },
+        });
+    },
+    onCopyUserId() {
+        const userId = store.status().userId || '';
+        if (!userId) return;
+        if (typeof wx.setClipboardData !== 'function') {
+            this.showToast('请长按编号复制');
+            return;
+        }
+        wx.setClipboardData({
+            data: userId,
+            success: () => { if (!this.nestUnloaded) this.showToast('已复制主人编号'); },
+            fail: () => { if (!this.nestUnloaded) this.showToast('复制失败，请长按编号复制'); },
+        });
+    },
+    onReleasePet(event) {
+        const ownershipId = event.currentTarget.dataset.ownershipId;
+        const petId = event.currentTarget.dataset.id;
+        const nickname = event.currentTarget.dataset.name || '这只小鸟';
+        if (!petId || this.releaseBusy) return;
+        wx.showModal({
+            title: '确认放弃领养？',
+            content: '放弃「' + nickname + '」后，其他人可以立即领养，你可能无法领回。若要送给朋友，请让对方在你放弃后尽快领取。放弃领养不会产生退款或退货。',
+            confirmText: '确认放弃',
+            confirmColor: '#b3412f',
+            cancelText: '再想想',
+            success: async (res) => {
+                if (!res.confirm || this.nestUnloaded) return;
+                this.releaseBusy = true;
+                try {
+                    const result = await cloudUI.run(this, () => store.releasePet(petId, ownershipId));
+                    if (this.nestUnloaded || !result) return;
+                    if (result.error) {
+                        this.showToast(cloudUI.message(result.error));
+                        return;
+                    }
+                    this.refresh();
+                    this.showToast('已放弃领养');
+                } finally {
+                    this.releaseBusy = false;
+                }
+            },
+        });
     },
     async loadHistory(kind, more) {
         const result = await cloudUI.run(this, () => store.history(kind, more));

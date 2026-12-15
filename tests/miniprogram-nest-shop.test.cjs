@@ -80,24 +80,23 @@ test('商城在小窝页打开并保留城市和横向滚动列表，详情与�
     assert.equal(bar.data.nestShopOpen, false);
 });
 
-test('商城与原页面共用本机购物车，兼容旧数据，读写失败均保留之前的选择', t => {
+test('小窝商店去掉购物车，详情页点击前往淘宝复制商品链接并弹窗引导', t => {
     const { page, toasts } = harness(t);
-    cart.write(['removed',first.id,first.id,null]);
+    const copied = [];
+    const modals = [];
+    global.wx.setClipboardData = ({ data, success }) => { copied.push(data); success && success(); };
+    global.wx.showModal = opts => modals.push(opts);
     page.openNestShop();
-    assert.equal(page.data.shopSelected[first.id], true);
-    const other = catalog.PRODUCTS[1];
-    page.toggleNestShopProduct(event({ id: other.id }));
-    assert.deepEqual(cart.read(), [first.id,other.id]);
-    page.toggleNestShopProduct(event({ id: first.id }));
-    assert.deepEqual(cart.read(), [other.id]);
-    global.wx.setStorageSync = () => { throw Error('quota'); };
-    page.toggleNestShopProduct(event({ id: other.id }));
-    assert.equal(page.data.shopSelected[other.id], true);
-    assert.deepEqual(cart.read(), [other.id]);
-    global.wx.getStorageSync = () => { throw Error('storage'); };
-    page.toggleNestShopProduct(event({ id: other.id }));
-    assert.equal(page.data.shopSelected[other.id], true);
-    assert.deepEqual(toasts.slice(-2), ['购物车未保存，请重试', '购物车读取失败，请重试']);
+    page.nestShopSession.catalog.byId.get(first.id).purchaseUrl = 'https://e.tb.cn/example';
+    page.showNestShopDetail(event({ id: first.id }));
+    page.buyNestShopProduct(event({ id: first.id }));
+    assert.equal(copied.length, 1);
+    assert.equal(copied[0], 'https://e.tb.cn/example');
+    assert.equal(modals.length, 1);
+    assert.match(modals[0].title, /淘宝/);
+    page.data.shopDetail = { ...first, id: 'no-link', purchaseUrl: '' };
+    page.buyNestShopProduct(event({ id: 'no-link' }));
+    assert.equal(toasts[toasts.length - 1], '该商品暂未配置淘宝链接');
     page.closeSheet();
 });
 

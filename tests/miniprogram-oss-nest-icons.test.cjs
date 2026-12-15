@@ -25,6 +25,13 @@ function generateOssCandidate(t) {
 
 test('OSS candidate maps dynamic nest icons and includes no packaged images', t => {
     const { manifest, candidate } = generateOssCandidate(t);
+    const diary = ['notebook.wxml', 'diary.wxml', 'diary.js']
+        .map(name => fs.readFileSync(path.join(candidate, 'pages/diary', name), 'utf8')).join('\n');
+    for (const file of ['notebook-doodle-header.png', 'notebook-bubble.png', 'notebook-book-icon.png',
+        'notebook-gift-icon.png', 'calendar-mood-calm.png', 'ai-lakeside-sample.jpg']) {
+        assert.ok(diary.includes(manifest['/pages/diary/assets/' + file].url), file);
+        assert.ok(!diary.includes('/assets/' + file));
+    }
     const context = { module: { exports: {} } };
     vm.runInNewContext(fs.readFileSync(path.join(candidate, 'utils/nest-oss-icons.wxs'), 'utf8'), context);
     for (const key of ['hunger', 'water', 'mood', 'clean', 'supply', 'checkin', 'ar', 'video']) {

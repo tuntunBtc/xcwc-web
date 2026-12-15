@@ -16,12 +16,6 @@
                 <text class="brand-en">BIRD CITY DIARY</text>
             </view>
         </view>
-        <view class="cart-icon" bindtap="handleOpenCart">
-            <image class="cart-img" src="/assets/shop/icons/cart.png" mode="aspectFit"></image>
-            <view wx:if="{{cartCount && !cartReadFailed}}" class="cart-count">{{cartCount}}</view>
-            <!-- 品牌条等比缩小后仍有更大的透明点按范围。 -->
-            <view class="cart-hit"></view>
-        </view>
     </view>
 
     <!-- 用当前橱窗图的上沿铺进品牌条与系统状态栏。 -->
@@ -133,11 +127,6 @@
                             <text class="price">{{item.priceText}}</text>
                             <text wx:if="{{item.originalPriceText}}" class="price-origin">{{item.originalPriceText}}</text>
                         </view>
-                        <view class="add" data-id="{{item.id}}" catchtap="handleAdd">
-                            <view class="add-circle {{item.added ? 'is-added' : ''}}"></view>
-                            <text wx:if="{{item.added}}" class="add-check">✓</text>
-                            <image wx:else class="add-icon" src="/assets/shop/icons/cart-white.png" mode="aspectFit"></image>
-                        </view>
                     </view>
                 </view>
             </view>
@@ -154,7 +143,7 @@
                 <text class="panel-title">{{panelTitle}}</text>
                 <view class="panel-close" bindtap="handleClose"><text class="close-mark">×</text></view>
             </view>
-            <scroll-view scroll-y scroll-into-view="{{'shop-panel-start-' + panelKind}}" class="panel-content {{panelKind === 'rules' || panelKind === 'added' ? 'is-short' : ''}}">
+            <scroll-view scroll-y scroll-into-view="{{'shop-panel-start-' + panelKind}}" class="panel-content {{panelKind === 'rules' ? 'is-short' : ''}}">
                 <view id="{{'shop-panel-start-' + panelKind}}" class="panel-start" aria-hidden="true"></view>
                 <block wx:if="{{panelKind === 'detail'}}">
                     <swiper wx:if="{{detail.galleryImages && detail.galleryImages.length > 1}}" class="detail-cover" indicator-dots="{{true}}" circular="{{true}}" indicator-active-color="#cc7044">
@@ -185,7 +174,7 @@
                         <text class="detail-desc">{{detail.description}}</text>
                         <image wx:if="{{detail.detailImage && !detailImageFailed}}" src="{{detail.detailImage}}" mode="widthFix" style="display:block;width:100%"
                             lazy-load="{{true}}" data-id="{{detail.id}}" binderror="handleDetailImageError"></image>
-                        <text class="detail-note">商品价格与库存以实际售卖页面为准。当前小程序不提供站内下单、支付与订单，也不因浏览或加购发放鸟蛋。</text>
+                        <text class="detail-note">商品价格与库存以淘宝商品详情页为准。点击下方按钮复制链接后，打开手机淘宝 App 即可查看详情并购买；浏览商品不发放鸟蛋。</text>
                         <view class="detail-text-head" bindtap="handleTextToggle">
                             <text>商品文字信息</text>
                             <text class="detail-text-arrow">{{detailTextOpen ? '−' : '+'}}</text>
@@ -199,64 +188,19 @@
                             <text wx:if="{{detail.stockText}}" class="detail-text-line">参考库存：{{detail.stockText}}</text>
                             <text class="detail-text-line">{{detail.remark}}</text>
                         </view>
-                        <view class="detail-add-btn" data-id="{{detail.id}}" bindtap="handleDetailAdd">
+                        <view class="detail-add-btn" data-id="{{detail.id}}" bindtap="handleGoTaobao">
                             <image class="button-bg" src="/assets/shop/felt/green-button.webp" mode="scaleToFill"></image>
-                            <text class="detail-add-label">{{detail.added ? '已在购物车中' : '加入购物车'}}</text>
+                            <text class="detail-add-label">前往淘宝 APP 购买</text>
                         </view>
-                    </view>
-                </block>
-
-                <block wx:elif="{{panelKind === 'cart'}}">
-                    <view wx:if="{{cartReadFailed}}" class="detail-body">
-                        <view class="cart-empty">暂时无法读取本机购物车，请重试。</view>
-                        <view class="primary-btn" bindtap="handleOpenCart">
-                            <image class="button-bg" src="/assets/shop/felt/green-button.webp" mode="scaleToFill"></image>
-                            <text class="primary-label">重新读取</text>
-                        </view>
-                    </view>
-                    <view wx:else class="detail-body">
-                        <text class="cart-panel-status">我的购物车 · {{cartCount}} 只小鸟</text>
-                        <view wx:if="{{cartCount === 0}}" class="cart-empty">还没有小鸟来做客，把喜欢的小鸟加入购物车吧。</view>
-                        <view wx:for="{{cartItems}}" wx:key="id" class="cart-row">
-                            <image class="cart-cover" src="{{readyCovers[item.id] ? item.cover : '/assets/shop/felt/cream-panel.webp'}}" mode="aspectFill"
-                                data-cover-id="{{item.id}}" data-cover-attempt="{{readyCovers[item.id] ? (coverAttempts[item.id] || 0) : -1}}" binderror="handleProductCoverError"></image>
-                            <view class="cart-copy">
-                                <text class="cart-name">{{item.title}}</text>
-                                <text class="cart-price">{{item.priceText}}</text>
-                                <view class="cart-actions">
-                                    <text class="cart-buy" bindtap="handleBuy">仅作展示</text>
-                                    <text class="cart-remove" data-id="{{item.id}}" catchtap="handleCartRemove">移除</text>
-                                </view>
-                            </view>
-                        </view>
-                        <text class="cart-note">购物车只保存在本机，不代表已下单；当前仅支持商品展示与清单记录，不提供站内支付与订单管理，清除缓存会清空记录。</text>
-                        <view wx:if="{{cartCount === 0}}" class="primary-btn" bindtap="handleClose">
-                            <image class="button-bg" src="/assets/shop/felt/green-button.webp" mode="scaleToFill"></image>
-                            <text class="primary-label">继续逛逛</text>
-                        </view>
-                    </view>
-                </block>
-
-                <block wx:elif="{{panelKind === 'added'}}">
-                    <view class="detail-body">
-                        <image class="added-cover" src="{{readyCovers[detail.id] ? detail.cover : '/assets/shop/felt/cream-panel.webp'}}" mode="aspectFill"
-                            data-cover-id="{{detail.id}}" data-cover-attempt="{{readyCovers[detail.id] ? (coverAttempts[detail.id] || 0) : -1}}" binderror="handleProductCoverError"></image>
-                        <text class="added-title">{{detail.title}}</text>
-                        <text class="added-note">{{addedAlready ? '这只小鸟已在购物车中' : '已加入购物车'}}，可前往购物车查看。</text>
-                        <view class="primary-btn" bindtap="handleOpenCart">
-                            <image class="button-bg" src="/assets/shop/felt/green-button.webp" mode="scaleToFill"></image>
-                            <text class="primary-label">去购物车看看</text>
-                        </view>
-                        <view class="ghost-btn" bindtap="handleClose"><text>继续逛逛</text></view>
                     </view>
                 </block>
 
                 <block wx:else>
                     <view class="rules">
                         <text class="rules-title">一颗鸟蛋，一段城市旅程</text>
-                        <text class="rules-line">碰一碰实体小鸟或扫描已建档链接，即可在本机领取属于你的城市小鸟。</text>
-                        <text class="rules-line">挑选喜欢的城市小鸟加入本机购物车；购物车不代表已下单，当前仅支持周边展示与清单记录，不提供站内支付与订单管理。</text>
-                        <text class="rules-line">浏览或加购商品不会领取小鸟、发放鸟蛋或叽分；购物车清单只保存在本机，不跨设备同步。</text>
+                        <text class="rules-line">碰一碰实体小鸟或扫描已建档链接，即可领取属于你的城市小鸟。</text>
+                        <text class="rules-line">点击喜欢的城市小鸟可查看详情并复制链接前往淘宝 App 购买；本小程序不提供站内支付与订单管理。</text>
+                        <text class="rules-line">浏览商品不会自动领取小鸟、发放鸟蛋或叽分，收到实体小鸟后碰一碰或输入领养码即可领养。</text>
                     </view>
                 </block>
             </scroll-view>

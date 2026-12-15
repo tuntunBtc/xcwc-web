@@ -214,8 +214,11 @@ test('小窝弹框每次打开读取当前商品，释放弹框后不会应用�
     assert.deepEqual(page.data.shopDetail.galleryImages, [OSS + 'cover.webp', OSS + 'detail.jpg']);
     page.onNestShopDetailImageError(event('hangzhou-live'));
     assert.equal(page.data.shopDetailImageFailed, true);
-    page.toggleNestShopProduct(event('hangzhou-live'));
-    assert.deepEqual([...storage.values()][0], ['hangzhou-live']);
+    const copied = [];
+    global.wx.setClipboardData = ({ data, success }) => { copied.push(data); success && success(); };
+    global.wx.showModal = () => {};
+    page.buyNestShopProduct(event('hangzhou-live'));
+    assert.equal(copied[0], 'https://e.tb.cn/example');
     page.closeSheet();
 
     page.openNestShop();
@@ -228,11 +231,14 @@ test('小窝弹框每次打开读取当前商品，释放弹框后不会应用�
     await wait();
     assert.equal(page.data.shopCatalogState, 'empty');
     assert.deepEqual(page.data.shopShelves, []);
-    assert.deepEqual([...storage.values()][0], ['hangzhou-live']);
 });
 
-test('独立商城刷新运营价格和筛选，商品下架后从列表和可见购物车移除', async t => {
-    const { reply, storage } = installWx(t, 'standalone');
+test('独立商城刷新运营价格和筛选，详情页前往淘宝复制链接', async t => {
+    const { reply } = installWx(t, 'standalone');
+    const copied = [];
+    const modals = [];
+    global.wx.setClipboardData = ({ data, success }) => { copied.push(data); success && success(); };
+    global.wx.showModal = opts => modals.push(opts);
     let definition;
     const originalPage = global.Page;
     global.Page = value => { definition = value; };
@@ -255,22 +261,20 @@ test('独立商城刷新运营价格和筛选，商品下架后从列表和可�
     assert.equal(page.data.detail.galleryImages.length, 2);
     page.handleGalleryImageError({ currentTarget: { dataset: { id: 'hangzhou-live', source: OSS + 'cover.webp' } } });
     assert.deepEqual(page.data.detail.galleryImages, [OSS + 'detail.jpg']);
-    page.addToCart('hangzhou-live');
-    assert.deepEqual([...storage.values()][0], ['hangzhou-live']);
+    page.handleGoTaobao(event('hangzhou-live'));
+    assert.equal(copied[0], 'https://e.tb.cn/example');
+    assert.equal(modals.length, 1);
 
     pending = page.loadCatalog();
     reply(1, [product('hangzhou-live', { price: 92, title: '已替换金额' })]);
     await pending;
     assert.equal(page.data.cityIndex, 1);
-    assert.equal(page.data.cartItems[0].priceText, '¥92');
     assert.equal(page.data.visibleProducts[0].title, '已替换金额');
 
     pending = page.loadCatalog();
     reply(2, []);
     await pending;
     assert.deepEqual(page.data.visibleProducts, []);
-    assert.deepEqual(page.data.cartItems, []);
-    assert.equal(page.data.cartCount, 0);
     assert.equal(page.data.emptyVisible, true);
-    assert.deepEqual([...storage.values()][0], ['hangzhou-live']);
+    assert.equal(page.data.panelVisible, false);
 });

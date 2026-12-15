@@ -180,11 +180,9 @@ function createCandidate(output, args) {
 
     const ossManifestPath = process.env.XCWH_MINI_MEDIA_MANIFEST;
     const ossMedia = ossManifestPath ? JSON.parse(read(ossManifestPath)) : {};
-    // Both channels ship the notebook art and offline sample in the diary subpackage.
-    const notebookArt = /^pages\/diary\/assets\/notebook-(?:bird-tab|bird-note|flower|folio|postcard|owner-pen|grain)\.png$/;
-    const sampleArt = /^pages\/diary\/assets\/(?:ai-lakeside-sample\.jpg|calendar-mood-(?:calm|content|curious|empty|happy|proud)\.png)$/;
-    const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a'
-        || notebookArt.test(name) || sampleArt.test(name);
+    // 翻页音效与日记本手绘小图标随分包加载，其他图片统一按 OSS 清单替换。
+    const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a' ||
+        /^pages\/diary\/assets\/notebook-(?:doodle-header|bubble|book-icon|gift-icon)\.png$/.test(name);
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
         if (!local || localDiaryAsset(route.slice(1))) {

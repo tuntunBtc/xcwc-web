@@ -63,7 +63,7 @@ function capsuleLayout() {
         capsuleBottom: top + height,
         capsuleLeft: left,
         paperWidth: info.windowWidth || 375,
-        paperHeight: Math.min(374, Math.max(190, Math.round((info.windowHeight || 750) * 0.346 + 26))),
+        paperHeight: Math.min(460, Math.max(240, Math.round((info.windowHeight || 750) * 0.44 + 24))),
         paperViewport: info.windowHeight || 750,
     };
 }
@@ -95,6 +95,22 @@ function diaryKinds(entry) {
     const kinds = new Set(activities.map(activity => activity.kind).filter(kind => kind === 'travel' || kind === 'study'));
     if (!kinds.size && KIND[entry?.kind]) kinds.add(entry.kind);
     return Array.from(kinds);
+}
+
+let diaryHandFontLoaded = false;
+function loadDiaryHandFont() {
+    if (diaryHandFontLoaded || typeof wx === 'undefined' || typeof wx.loadFontFace !== 'function') return;
+    diaryHandFontLoaded = true;
+    try {
+        wx.loadFontFace({
+            family: 'DiaryHand',
+            source: 'url("https://assets.xinchengip.com/assets/fonts/yozai-regular.c729b38146af.woff2")',
+            global: false,
+            fail: () => { diaryHandFontLoaded = false; },
+        });
+    } catch (e) {
+        diaryHandFontLoaded = false;
+    }
 }
 
 Page({
@@ -130,6 +146,7 @@ Page({
         this.aiDrafts = new Map();
         this.expandedLetterId = '';
         this.onResize();
+        loadDiaryHandFont();
     },
 
     isCharacterDiary(id) { return !!this.character && this.character.id === id; },

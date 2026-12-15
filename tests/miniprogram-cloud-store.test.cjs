@@ -478,3 +478,67 @@ test('实体日记与计划的每个请求带同一绑定；未领养的计划�
     }
     assert.equal(calls.length, 0);
 });
+
+test('放弃回执丢失时锁定旧快照，重启后使用同一请求和同一段领养关系恢复', async () => {
+    const f = fixture(), ownershipId = 'd'.repeat(32), attempts = [];
+    await ready(f);
+    f.user(A).pets[0].ownershipId = ownershipId;
+    await f.store.refresh();
+    f.intercept(async (o, next) => {
+        if (!o.url.endsWith('/release')) return next(o);
+        attempts.push(copy(o.data));
+        f.user(A).pets = [];
+        if (attempts.length < 3) throw Error('timeout');
+        return { statusCode: 200, data: { ...o.data, bindingId: P, outcome: 'SUCCEEDED', released: true, replayed: true } };
+    });
+    assert.equal((await f.store.releasePet(P, ownershipId)).error, 'RESULT_PENDING');
+    assert.equal(f.store.status().canOperate, false);
+    assert.equal(f.store.status().synced, false);
+    const restarted = createCloudStore(f.wx, { API_BASE: 'http://test.invalid/bird/v1' });
+    assert.equal((await restarted.resume()).error, null);
+    assert.equal(restarted.status().pending, false);
+    assert.equal(snap(restarted).pets.length, 0);
+    assert.equal(attempts.length, 3);
+    assert.equal(attempts[0].ownershipId, ownershipId);
+    assert.deepEqual(attempts, Array(3).fill(attempts[0]));
+});
+
+test('旧弹窗不会对重领后的新关系发起放弃', async () => {
+    const f = fixture();
+    await ready(f);
+    f.user(A).pets[0].ownershipId = 'd'.repeat(32);
+    await f.store.refresh();
+    assert.equal((await f.store.releasePet(P, 'c'.repeat(32))).error, 'OWNERSHIP_CHANGED');
+    assert.equal(f.wx.calls.some(c => c.path.endsWith('/release')), false);
+});
+
+test('另一台设备已重领，收到关系冲突后刷新同一宠物并保留新关系', async () => {
+    const f = fixture(), old = 'c'.repeat(32), current = 'd'.repeat(32);
+    await ready(f);
+    f.user(A).pets[0].ownershipId = old;
+    await f.store.refresh();
+    f.intercept(async (o, next) => {
+        if (!o.url.endsWith('/release')) return next(o);
+        assert.equal(o.data.ownershipId, old);
+        f.user(A).pets[0].ownershipId = current;
+        return { statusCode: 409, data: { code: 'OWNERSHIP_CHANGED' } };
+    });
+    assert.equal((await f.store.releasePet(P, old)).error, 'OWNERSHIP_CHANGED');
+    assert.equal(snap(f.store).pets[0].ownershipId, current);
+    assert.equal(f.store.status().pending, false);
+    assert.equal(f.wx.calls.filter(c => c.path.endsWith('/release')).length, 1);
+});
+
+test('旧版云端快照缺少关系编号时禁止放弃，错误回执不能删除本地宠物', async () => {
+    const f = fixture(), ownershipId = 'd'.repeat(32);
+    await ready(f);
+    assert.equal((await f.store.releasePet(P)).error, 'REFRESH_REQUIRED');
+    f.user(A).pets[0].ownershipId = ownershipId;
+    await f.store.refresh();
+    f.intercept(async (o, next) => o.url.endsWith('/release') ? {
+        statusCode: 200, data: { ...o.data, outcome: 'SUCCEEDED', bindingId: Q, released: true },
+    } : next(o));
+    assert.equal((await f.store.releasePet(P, ownershipId)).error, 'RESULT_PENDING');
+    assert.equal(f.store.status().canOperate, false);
+    assert.equal(snap(f.store).pets[0].petId, P);
+});

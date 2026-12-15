@@ -1,8 +1,9 @@
 <image wx:if="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
 <image wx:else bindload="settleNestImage" data-preload-slot="poster" data-src="{{corgiPoster}}" class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
-<video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player" class="page-scene corgi-player {{corgiPlaying ? 'is-playing' : ''}}"
+<video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player-{{item.token}}" class="page-scene corgi-player {{item.visible ? 'is-playing' : ''}} {{item.token === corgiActiveToken ? 'is-front' : 'is-retiring'}}"
     style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" data-token="{{item.token}}" src="{{item.url}}"
-    muted="{{!!candidateUrl || !!sheet || item.sound === false}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
+    poster="{{item.poster || (osmanthusBackdropActive ? birdScenePoster : corgiPoster)}}"
+    muted="{{!!candidateUrl || !!sheet || item.sound === false || item.token !== corgiActiveToken}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
     object-fit="cover" show-center-play-btn="{{false}}" show-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
     enable-progress-gesture="{{false}}" show-mute-btn="{{false}}" bindplay="onCorgiPlay" bindtimeupdate="onCorgiFrame"
     bindended="onCorgiEnded" binderror="onCorgiError"></video>
@@ -75,6 +76,7 @@
             <view id="corgi-tab-work" class="corgi-tab {{corgiCategory === 'work' ? 'is-active' : ''}}" aria-role="button" data-category="work" catchtap="selectCorgiCategory">打工</view>
             <view id="corgi-tab-bird" class="corgi-tab {{corgiCategory === 'bird' ? 'is-active' : ''}}" aria-role="button" data-category="bird" catchtap="selectCorgiCategory">小鸟互动</view>
             <view id="osmanthus-backdrop-toggle" class="corgi-tab" aria-role="button" catchtap="toggleOsmanthusBackdrop" hover-class="corgi-pressed">{{osmanthusBackdropActive ? '切回柯基' : '桂花鸟背景'}}</view>
+            <view id="corgi-tab-adopt" class="corgi-tab" aria-role="button" catchtap="onOpenAdoptFromMenu" hover-class="corgi-pressed">领养</view>
         </view>
         <view wx:if="{{corgiCategory === 'work'}}" class="corgi-jobs">
             <view wx:for="{{corgiJobs}}" wx:key="key" id="corgi-job-{{item.key}}" class="corgi-job-card" data-job="{{item.key}}" aria-role="button" aria-label="{{item.label}}" catchtap="selectCorgiJob" hover-class="corgi-pressed">
@@ -255,7 +257,7 @@
             </block>
 
             <block wx:if="{{sheet.type === 'switch'}}">
-                <scroll-view scroll-y="true" style="max-height:420rpx">
+                <scroll-view scroll-y="true" style="max-height:680rpx">
                     <view wx:for="{{previewChoices}}" wx:key="characterId" class="bird-choice {{item.characterId === previewBird.characterId ? 'is-current' : ''}}" data-id="{{item.characterId}}" catchtap="setPreviewBird">
                         <image src="{{item.avatar}}" mode="aspectFit"></image>
                         <view class="choice-info"><text class="choice-name">{{item.name}}</text><view class="choice-status">{{item.characterId === previewBird.characterId ? '当前陪伴' : '免领养切换'}}</view></view>
@@ -267,15 +269,31 @@
                             <text class="choice-name">{{item.nickname}}</text>
                             <view class="choice-status"><view wx:if="{{item.petId === selectedPetId}}" class="choice-check" aria-hidden="true"></view>{{item.petId === selectedPetId ? '当前陪伴' : '切换陪伴'}}</view>
                         </view>
-                        <view class="bird-choice-spark">
-                            <view class="spark-icon spark-tier-1 {{item.sparkLit ? '' : 'spark-dim'}}" aria-hidden="true">
-                                <view class="spark-flame"></view>
+                        <view class="bird-choice-actions">
+                            <view class="bird-choice-release" role="button" aria-label="放弃领养" data-id="{{item.petId}}" data-name="{{item.nickname}}" data-ownership-id="{{item.ownershipId}}" catchtap="onReleasePet">放弃领养</view>
+                            <view class="bird-choice-spark">
+                                <view class="spark-icon spark-tier-1 {{item.sparkLit ? '' : 'spark-dim'}}" aria-hidden="true">
+                                    <view class="spark-flame"></view>
+                                </view>
+                                <text aria-label="{{item.sparkLevel === null ? '火花等级未知' : '火花等级 ' + item.sparkLevel}}">{{item.sparkLevel === null ? '—' : 'Lv.' + item.sparkLevel}}</text>
                             </view>
-                            <text aria-label="{{item.sparkLevel === null ? '火花等级未知' : '火花等级 ' + item.sparkLevel}}">{{item.sparkLevel === null ? '—' : 'Lv.' + item.sparkLevel}}</text>
                         </view>
                     </view>
                 </scroll-view>
                 <text class="sheet-note">昵称、库存和养成按小鸟独立保存。</text>
+                <view class="switch-adopt-btn" role="button" hover-class="ui-hover" catchtap="onOpenAdopt">
+                    <text>＋ 输入或扫码领养新小鸟</text>
+                </view>
+                <view class="switch-account-divider"></view>
+                <view wx:if="{{cloudStatus && cloudStatus.signedIn && cloudStatus.userId}}" class="switch-user-id-bar" role="button" hover-class="ui-hover" catchtap="onCopyUserId">
+                    <text class="switch-user-id-label">主人编号</text>
+                    <text class="switch-user-id-value" user-select="{{true}}">{{cloudStatus.userId}}</text>
+                    <text class="switch-user-id-hint">点击复制</text>
+                </view>
+                <view wx:else class="switch-user-id-bar switch-user-id-login" role="button" catchtap="onNestLogin">
+                    <text class="switch-user-id-label">主人编号</text>
+                    <text class="switch-user-id-hint">微信登录后查看</text>
+                </view>
                 <view wx:for="{{testAdoptions}}" wx:key="key" class="sheet-primary test-bird-entry" data-key="{{item.key}}" catchtap="goAdopt">{{item.owned ? '查看测试鸟 · ' : '领取测试鸟 · '}}{{item.name}}</view>
             </block>
             <block wx:if="{{sheet.type === 'history'}}">
@@ -350,12 +368,6 @@
                                     <button wx:elif="{{shopFailed[p.id]}}" class="nest-image-retry" data-id="{{p.id}}" catchtap="retryNestShopImage">重试图片</button>
                                 </view>
                                 <text class="nest-goods-name">{{p.name}}</text><text class="nest-goods-price">{{p.priceText}}</text>
-                                <button class="nest-goods-toggle" id="nest-shop-toggle-{{p.id}}" data-id="{{p.id}}" catchtap="toggleNestShopProduct" aria-label="{{(shopSelected[p.id] ? '移出购物车，' : '加入购物车，') + p.name}}">
-                                    <view class="nest-cart-disc {{shopSelected[p.id] ? 'nest-cart-selected' : ''}}">
-                                        <text wx:if="{{shopSelected[p.id]}}">✓</text>
-                                        <image wx:else src="/assets/shop/icons/cart-white.png" mode="aspectFit"></image>
-                                    </view>
-                                </button>
                             </view>
                         </scroll-view>
                     </view>
@@ -393,7 +405,7 @@
                     <view wx:if="{{shopDetail.managedDescription && shopDetail.managedDescription !== shopDetail.remark}}" class="nest-detail-copy"><text>{{shopDetail.managedDescription}}</text></view>
                     <image wx:if="{{shopDetail.detailImage && !shopDetailImageFailed}}" src="{{shopDetail.detailImage}}" mode="widthFix" style="display:block;width:100%"
                         lazy-load="{{true}}" data-id="{{shopDetail.id}}" binderror="onNestShopDetailImageError"></image>
-                    <button id="nest-shop-detail-toggle" class="nest-detail-toggle" data-id="{{shopDetail.id}}" catchtap="toggleNestShopProduct">{{shopSelected[shopDetail.id] ? '已加入购物车 · 移出' : '加入购物车'}}</button>
+                    <button id="nest-shop-detail-buy" class="nest-detail-toggle" data-id="{{shopDetail.id}}" catchtap="buyNestShopProduct">前往淘宝 APP 购买</button>
                 </view>
             </scroll-view>
         </view>

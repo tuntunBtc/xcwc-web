@@ -83,7 +83,7 @@ function buildAdoptUrl(code) {
 }
 
 function isManufacturingCode(code) {
-    if (typeof code !== 'string' || code.length > 32 || !/^[A-Z]{2}-[A-Z][A-Z0-9]{1,7}-[1-9][0-9]{0,18}$/.test(code)) return false;
+    if (typeof code !== 'string' || code.length > 32 || !/^(?:[A-Z]{2}-)?[A-Z]{2,3}-[A-Z][A-Z0-9]{1,7}-[1-9][0-9]{0,18}$/.test(code)) return false;
     var id = code.slice(code.lastIndexOf('-') + 1);
     return id.length < 19 || id <= '9223372036854775807';
 }

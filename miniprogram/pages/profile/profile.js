@@ -213,6 +213,7 @@ Page(cloudUI.page({
         this.setData({
             storageUnavailable: false,
             hasBird: !!snapshot.hasBird,
+            userId: snapshot.userId || '',
             displayName: snapshot.hasBird ? snapshot.nickname : '我的小伙伴',
             birdSubtitle: snapshot.hasBird ? '当前陪伴 · 云端存档' : '暂无云端宠物',
             birdCount: snapshot.pets.length,
@@ -247,6 +248,33 @@ Page(cloudUI.page({
         this.setData(closedSheets());
         await store.selectPet(event.currentTarget.dataset.id);
         this.loadProfile();
+    },
+    onReleasePet(event) {
+        const ownershipId = event.currentTarget.dataset.ownershipId;
+        const petId = event.currentTarget.dataset.id;
+        const nickname = event.currentTarget.dataset.name || '这只小鸟';
+        if (!petId || this.data.releaseBusy) return;
+        wx.showModal({
+            title: '确认放弃领养？',
+            content: '放弃「' + nickname + '」后，其他人可以立即领养，你可能无法领回。若要送给朋友，请让对方在你放弃后尽快领取。放弃领养不会产生退款或退货。',
+            confirmText: '确认放弃',
+            confirmColor: '#b3412f',
+            cancelText: '再想想',
+            success: async (res) => {
+                if (!res.confirm || this.unloaded) return;
+                this.setData({ releaseBusy: true });
+                const result = await cloudUI.run(this, () => store.releasePet(petId, ownershipId));
+                if (this.unloaded) return;
+                this.setData({ releaseBusy: false });
+                if (!result) return;
+                if (result.error) {
+                    wx.showToast({ title: cloudUI.message(result.error), icon: 'none' });
+                    return;
+                }
+                this.loadProfile();
+                wx.showToast({ title: '已放弃领养', icon: 'none' });
+            },
+        });
     },
     onBirds() {
         if (!this.loadProfile()) {

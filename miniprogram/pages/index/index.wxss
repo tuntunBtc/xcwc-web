@@ -1532,14 +1532,89 @@ page {
     font-weight: 600;
 }
 
+.bird-choice-actions {
+    display: flex;
+    align-items: center;
+    gap: 14rpx;
+    flex: none;
+    margin-left: auto;
+}
+
+.bird-choice-release {
+    padding: 8rpx 18rpx;
+    border-radius: 999rpx;
+    border: 1rpx solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.10);
+    font-size: 20rpx;
+    line-height: 1.2;
+    color: rgba(255, 244, 236, 0.92) !important;
+    white-space: nowrap;
+}
+
 .bird-choice-spark {
     display: flex;
     align-items: center;
     flex: none;
-    margin-left: auto;
+    margin-left: 0;
     color: #795336;
     font-size: 22rpx;
     font-weight: 600;
+    white-space: nowrap;
+}
+
+.switch-adopt-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 16rpx;
+    padding: 18rpx 24rpx;
+    border-radius: 18rpx;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1rpx solid rgba(255, 255, 255, 0.28);
+    font-size: 24rpx;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.96) !important;
+}
+
+.switch-account-divider {
+    height: 1rpx;
+    margin: 18rpx 0 16rpx;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.switch-user-id-bar {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+    padding: 16rpx 20rpx;
+    border-radius: 18rpx;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1rpx solid rgba(255, 255, 255, 0.22);
+}
+
+.switch-user-id-login {
+    justify-content: space-between;
+}
+
+.switch-user-id-label {
+    flex: none;
+    font-size: 22rpx;
+    color: rgba(255, 255, 255, 0.68) !important;
+}
+
+.switch-user-id-value {
+    flex: 1;
+    min-width: 0;
+    font-size: 22rpx;
+    font-family: Menlo, Consolas, monospace;
+    color: rgba(255, 255, 255, 0.95) !important;
+    word-break: break-all;
+}
+
+.switch-user-id-hint {
+    flex: none;
+    font-size: 20rpx;
+    color: rgba(255, 255, 255, 0.58) !important;
     white-space: nowrap;
 }
 
@@ -1665,7 +1740,9 @@ page, view, text, button, input, textarea {
 
 page { background: #946c4d; }
 .corgi-player { z-index: 1; opacity: 0; transition: none; }
-.corgi-player.is-playing { opacity: 1; }
+.corgi-player.is-retiring { z-index: 1; opacity: 1; }
+.corgi-player.is-front { z-index: 2; opacity: 0; }
+.corgi-player.is-front.is-playing { z-index: 2; opacity: 1; }
 .osmanthus-scene-touch { position: absolute; inset: 0; z-index: 0; }
 .bird-pass-through { pointer-events: none; }
 .corgi-shade { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, rgba(48,28,14,.29), transparent 25%, transparent 80%, rgba(48,26,10,.13)); }
@@ -1692,8 +1769,8 @@ page { background: #946c4d; }
 .ci-play_dead { background-image: url("https://assets.xinchengip.com/bird/v1/oss/uploads/6e3ae388392643e29360613b421044f1.png"); }
 
 .corgi-grid { width: 100%; display: flex; flex-wrap: wrap; }
-.corgi-tabs { display: flex; align-items: center; max-width: 95%; margin: 0 0 8rpx 20rpx; padding: 4rpx; background: rgba(66,43,32,.78); border-radius: 40rpx; }
-.corgi-tab { display: flex; align-items: center; justify-content: center; height: 68rpx; min-width: 68rpx; padding: 0 8rpx; box-sizing: border-box; border-radius: 36rpx; color: #fff; font-size: 25rpx; font-weight: 600; white-space: nowrap; }
+.corgi-tabs { display: flex; align-items: center; max-width: 95%; margin: 0 0 8rpx 20rpx; padding: 4rpx; background: rgba(66,43,32,.78); border-radius: 40rpx; overflow-x: auto; }
+.corgi-tab { display: flex; flex: none; align-items: center; justify-content: center; height: 68rpx; min-width: 68rpx; padding: 0 10rpx; box-sizing: border-box; border-radius: 36rpx; color: #fff; font-size: 25rpx; font-weight: 600; white-space: nowrap; }
 .corgi-tab.is-active { color: #503729 !important; background: #fffaf0; }
 @media (max-height: 700px) {
     .corgi-choice { height: 110rpx; }

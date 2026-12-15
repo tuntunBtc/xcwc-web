@@ -24,6 +24,7 @@
                     <text class="card-small">今天也有小鸟陪你</text>
                     <text class="card-name">{{displayName}}</text>
                     <text class="card-sub">{{storageUnavailable ? '本机记录暂时无法读取' : birdSubtitle}}</text>
+                    <text wx:if="{{userId}}" class="card-uid" user-select="true">用户编号 {{userId}}</text>
                 </view>
                 <view class="points" bindtap="onWallet" hover-class="ui-hover">
                     <view class="clip feather-clip">
@@ -204,7 +205,10 @@
                         <text class="bird-name">{{item.nickname}}</text>
                         <text class="bird-code">实体编码 {{item.birdCode}}</text>
                     </view>
-                    <text class="bird-current">{{item.petId === selectedPetId ? '当前陪伴' : '切换'}}</text>
+                    <view class="bird-ops">
+                        <text class="bird-current">{{item.petId === selectedPetId ? '当前陪伴' : '切换'}}</text>
+                        <text class="bird-release" data-id="{{item.petId}}" data-name="{{item.nickname}}" data-ownership-id="{{item.ownershipId}}" catchtap="onReleasePet">放弃领养</text>
+                    </view>
                 </view>
                 <text wx:if="{{!pets.length}}" class="birds-empty">还没有领养小鸟。用实体标签上的链接领养第一只吧。</text>
                 <text class="sheet-muted">点击伙伴可切换，库存与养成独立保存。</text>

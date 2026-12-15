@@ -241,7 +241,7 @@ button, view, image, text { box-sizing: border-box; }
 .card-mood .day-mood { transform: scale(1.15); margin: 2rpx 3rpx; }
 .diary-kicker { font-weight: 600; color: var(--accent); font-size: 22rpx; }
 .diary-card-title { margin-top: 17rpx; font-size: 38rpx; line-height: 1.24; font-weight: 760; }
-.diary-copy { font-size: 27rpx; line-height: 1.66; margin-top: 11rpx; color: #504650; white-space: pre-wrap; word-break: break-word; }
+.diary-copy { font-family: DiaryHand, NotebookHand, "Kaiti SC", STKaiti, KaiTi, serif; font-size: 30rpx; line-height: 1.72; letter-spacing: 1.5rpx; margin-top: 11rpx; color: #b29d93; white-space: pre-wrap; word-break: break-word; }
 .diary-activity { margin-top: 17rpx; padding: 17rpx 15rpx; border: 1rpx solid var(--line); border-radius: 16rpx; }
 .diary-activity-type { display: inline-block; border-radius: 8rpx; padding: 4rpx 8rpx; font-size: 20rpx; }
 .diary-activity-title { margin-top: 9rpx; color: var(--ink); font-size: 25rpx; font-weight: 650; }
@@ -251,14 +251,14 @@ button, view, image, text { box-sizing: border-box; }
 .diary-page .diary-retry { flex: none; padding: 10rpx 18rpx; border-radius: 22rpx; background: #f0e8f1; color: var(--accent); font-size: 22rpx; }
 .note-card { margin-top: 20rpx; padding: 19rpx 23rpx; }
 .note-title { font-size: 27rpx; font-weight: 680; }
-.note-input { box-sizing: border-box; width: 100%; height: 120rpx; margin-top: 11rpx; padding: 14rpx; border: 1rpx solid var(--line); border-radius: 16rpx; background: #fffdf9; color: var(--ink); font-size: 25rpx; }
+.note-input { box-sizing: border-box; width: 100%; height: 120rpx; margin-top: 11rpx; padding: 14rpx; border: 1rpx solid var(--line); border-radius: 16rpx; background: #fffdf9; color: #b29d93; font-family: DiaryHand, NotebookHand, "Kaiti SC", STKaiti, KaiTi, serif; font-size: 28rpx; letter-spacing: 1.2rpx; }
 .note-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12rpx; margin-top: 12rpx; }
 .note-feedback { flex: 1; font-size: 21rpx; color: var(--muted); }
 .note-failed { color: #a94857; }
 .diary-page .note-submit { flex: none; min-height: 56rpx; padding: 12rpx 19rpx; border-radius: 20rpx; background: var(--accent); color: #fff; font-size: 22rpx; font-weight: 650; }
 .diary-page .note-submit[disabled] { background: #f0e8f1; color: var(--muted); }
 .reply-card { margin: 20rpx 0 0; padding: 12rpx 19rpx; }
-.reply-owner { padding: 8rpx 4rpx 12rpx; border-bottom: 1rpx solid var(--line); color: #504650; font-size: 24rpx; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.reply-owner { padding: 8rpx 4rpx 12rpx; border-bottom: 1rpx solid var(--line); color: #b29d93; font-family: DiaryHand, NotebookHand, "Kaiti SC", STKaiti, KaiTi, serif; font-size: 28rpx; line-height: 1.68; letter-spacing: 1.2rpx; white-space: pre-wrap; word-break: break-word; }
 .reply-owner text { color: var(--muted); font-size: 20rpx; }
 .diary-page .reply-open { width: 100%; min-height: 73rpx; display: flex; align-items: center; gap: 16rpx; text-align: left; }
 .reply-icon { width: 38rpx; height: 28rpx; border: 2rpx solid #976c94; border-radius: 7rpx; background: #f1e5ef; position: relative; flex: 0 0 38rpx; }
@@ -267,4 +267,4 @@ button, view, image, text { box-sizing: border-box; }
 .reply-caption text { font-size: 20rpx; color: var(--muted); }
 .reply-caption .reply-unread { color: #a94857; }
 .reply-action { color: var(--accent); padding: 10rpx 13rpx; border-radius: 20rpx; background: #f1e7f2; font-size: 21rpx; font-weight: 600; }
-.reply-body { margin: 7rpx 0; padding: 17rpx 4rpx 7rpx; border-top: 1rpx solid var(--line); color: #504650; font-size: 25rpx; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.reply-body { margin: 7rpx 0; padding: 17rpx 4rpx 7rpx; border-top: 1rpx solid var(--line); color: #b29d93; font-family: DiaryHand, NotebookHand, "Kaiti SC", STKaiti, KaiTi, serif; font-size: 29rpx; line-height: 1.7; letter-spacing: 1.4rpx; white-space: pre-wrap; word-break: break-word; }

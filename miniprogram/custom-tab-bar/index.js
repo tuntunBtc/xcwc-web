@@ -67,6 +67,15 @@ function readBottomInsetRpx() {
     }
 }
 
+function isReleaseVersion() {
+    try {
+        return typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function' &&
+            wx.getAccountInfoSync()?.miniProgram?.envVersion === 'release';
+    } catch (error) {
+        return false;
+    }
+}
+
 Component({
     options: {
         styleIsolation: 'isolated',
@@ -79,6 +88,7 @@ Component({
     data: {
         selected: 0,
         list: TABS,
+        isRelease: false,
         // 文档流占位高度：底板 149rpx + Home Indicator 安全区。
         barHeight: ART_HEIGHT_RPX,
         // 视觉层（底板 + 四入口）固定 149rpx，与页面其它布局解耦。
@@ -89,10 +99,12 @@ Component({
         attached: function () {
             const safeBottom = readBottomInsetRpx();
             const selected = readSelectedTab(this.data.followPageStack);
+            const isRelease = isReleaseVersion();
             // 只增加占位高度，视觉层（底板 + 四入口）仍是原比例的 149rpx。
             this.setData({
                 barHeight: ART_HEIGHT_RPX + safeBottom,
                 selected: selected >= 0 ? selected : 0,
+                isRelease,
             });
         },
     },
@@ -102,9 +114,11 @@ Component({
     pageLifetimes: {
         show: function () {
             const selected = readSelectedTab(this.data.followPageStack);
-            if (selected >= 0 && selected !== this.data.selected) {
-                this.setData({ selected: selected });
-            }
+            const isRelease = isReleaseVersion();
+            const patch = {};
+            if (selected >= 0 && selected !== this.data.selected) patch.selected = selected;
+            if (isRelease !== this.data.isRelease) patch.isRelease = isRelease;
+            if (Object.keys(patch).length) this.setData(patch);
         },
     },
 
@@ -117,9 +131,10 @@ Component({
             if (page?.route === 'pages/index/index') page.scheduleNestWarmup?.();
         },
         nestNavReady() {
-            return this.nestNavIcons?.size === 2;
+            return this.data.isRelease || this.nestNavIcons?.size === 2;
         },
         openNestShop() {
+            if (this.data.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];
             if (page && page.route === 'pages/index/index' && typeof page.openNestShop === 'function') {
@@ -127,6 +142,7 @@ Component({
             }
         },
         openCorgiMenu() {
+            if (this.data.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];
             if (page && page.route === 'pages/index/index' && typeof page.toggleCorgiMenu === 'function') {
@@ -136,6 +152,7 @@ Component({
         switchTab: function (event) {
             const dataset = event.currentTarget.dataset;
             const url = dataset.path;
+            if ((this.data.isRelease || isReleaseVersion()) && url === '/pages/shop/shop') return;
             if (indexOfRoute(url) < 0 || this.switching) return;
             const pages = getCurrentPages();
             if (pages.length && '/' + pages[pages.length - 1].route === url) return;

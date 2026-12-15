@@ -35,11 +35,13 @@ const legacyCoverHashes = {
     'hangzhou-baitou-gaojie': '0e47e6faeb70',
     'hangzhou-jigong': '048e5b7c74bd',
 };
-// Historical H5 detail art contains a printed price and cart controls.
+// Historical H5 detail art contains a printed price and cart controls;
+// the 3 newly added Taobao items currently reuse the main square cover as detailImageUrl.
 const legacyDetailHashes = new Set([
     '6f9fcd2fc201', '594a444d9c50', 'e739ce12fa61', '78686458d251', '681a6e3c672b', 'e27bab71770a',
     '48f9c4327ffd', 'a1ca16287a1e', '5624b9504ded', 'c3ad8b1ab137', 'af8bf327c5da', '69e47cb2cff2',
     'afdc26d75e2c', '051603cc155a', 'c985d7823b9a', 'cddfbd200347', '6a6e782c8bdf',
+    'b000f7ce732d', '58549be4344f', 'f6f66bd97b29',
 ]);
 
 function normalizeCity(value) {
@@ -182,4 +184,39 @@ function isRemoteCover(product) {
     return product.cover.startsWith('https://');
 }
 
-module.exports = { read, local, snapshot, configured, isRemoteCover };
+function openTaobaoPurchase(product) {
+    const url = typeof product?.purchaseUrl === 'string' ? product.purchaseUrl.trim() : '';
+    if (!url) {
+        if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
+            wx.showToast({ title: '该商品暂未配置淘宝链接', icon: 'none' });
+        }
+        return false;
+    }
+    const title = product?.title || product?.name || '该商品';
+    if (typeof wx !== 'undefined' && typeof wx.setClipboardData === 'function') {
+        wx.setClipboardData({
+            data: url,
+            success: () => {
+                try { if (typeof wx.hideToast === 'function') wx.hideToast(); } catch {}
+                if (typeof wx.showModal === 'function') {
+                    wx.showModal({
+                        title: '已复制淘宝商品链接',
+                        content: '请打开「手机淘宝」App，即可查看「' + title + '」详情并购买。',
+                        showCancel: false,
+                        confirmText: '知道了',
+                    });
+                } else if (typeof wx.showToast === 'function') {
+                    wx.showToast({ title: '已复制链接，请打开淘宝 App 查看', icon: 'none', duration: 2400 });
+                }
+            },
+            fail: () => {
+                if (typeof wx.showToast === 'function') {
+                    wx.showToast({ title: '复制链接失败，请重试', icon: 'none' });
+                }
+            },
+        });
+    }
+    return true;
+}
+
+module.exports = { read, local, snapshot, configured, isRemoteCover, openTaobaoPurchase };
