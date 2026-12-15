@@ -253,10 +253,6 @@ Page(cloudUI.page({
             this.showBirdClip('bird-wake');
             return;
         }
-        if (phase === 'bird-awake' && (!this.nestPet || this.publishedAction('bird-pet'))) {
-            this.recordBirdTouch(false);
-            this.showBirdClip('bird-pet');
-        }
     },
 
     publishedAction(key) {
