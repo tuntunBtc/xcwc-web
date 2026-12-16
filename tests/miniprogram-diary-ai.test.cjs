@@ -32,8 +32,8 @@ test('each manual mode sends only the selected bird and corresponding text', asy
         const text = kind === 'birdDiary' ? '' : '今天去看船';
         assert.equal(await generateDiaryText(platform, { ...input, kind, text, sessionToken: 'must not be sent' }), '想跟你一起看看湖边的船。');
         assert.equal(events[0].traceUser, false);
-        assert.equal(events[1], 'hunyuan-v3');
-        assert.equal(events[2].model, 'hy3');
+        assert.equal(events[1], 'cloudbase');
+        assert.equal(events[2].model, 'hy4-flash');
         assert.deepEqual(JSON.parse(events[2].messages[1].content), { 小鸟: '桂花鸟', 内容: text });
         assert.doesNotMatch(JSON.stringify(events), /must not be sent/);
     }
@@ -60,7 +60,7 @@ test('independent account waits for the shared environment; retries run from a f
     platform.cloud.Cloud = Shared;
     await generateDiaryText(platform, input);
     assert.equal(events[2], 'shared-init');
-    assert.equal(events[3], 'hunyuan-v3');
+    assert.equal(events[3], 'cloudbase');
 });
 test('provider failures and incomplete output are errors without synthesized diary text', async () => {
     const cases = [

@@ -1,10 +1,14 @@
 'use strict';
 
 const store = require('../../utils/store');
+const travelLifestyle = require('../../utils/travel-lifestyle');
+const diaryPhotoStore = require('../../utils/diary-photo-store');
 const diaryAccount = require('./diary-data');
 const notebook = require('./notebook');
 const characterNotebook = require('./character-notebook');
 const planSync = require('./plan-sync');
+
+const WERUN_STEPS_STORAGE_KEY = 'xcwh_last_werun_steps';
 
 // 按日试写需测试后端开放对应能力，当前版本仅开放已生成的图文样稿。
 const AI_PREVIEW_ENABLED = false;
@@ -128,6 +132,7 @@ Page({
         dayLoading: false, calendarError: '', dayError: '', expandedLetterId: '', readingLetterId: '',
         noteText: '', noteReady: false, noteFeedback: '', noteFailed: false, sendingNote: false,
         noNextPeriod: true, noNextDay: true,
+        travelLifestyle: null, travelPhotoBusy: false, travelPhotoUrl: '',
     },
 
     onLoad(options = {}) {
@@ -156,6 +161,57 @@ Page({
     },
     generateBirdLine() { return characterNotebook.write(this, 'bird_line'); },
     generateOwnerMessage() { return characterNotebook.write(this, 'owner_message'); },
+    generateTravelPhoto() { return characterNotebook.generateTravelPhoto(this); },
+    previewTravelPhoto() {
+        const url = this.data.record?.photoUrl || this.data.record?.imageUrl || this.data.travelPhotoUrl;
+        if (!url || typeof wx?.previewImage !== 'function') return;
+        wx.previewImage({ current: url, urls: [url] });
+    },
+    currentTravelLifestyle() {
+        if (typeof travelLifestyle?.evaluateTravelLifestyle !== 'function') return null;
+        const snap = store.snapshot?.()?.data?.snapshot || {};
+        const bindingPetId = this.currentCharacterPetId();
+        const pet = (Array.isArray(snap.pets) && bindingPetId)
+            ? snap.pets.find(p => p.petId === bindingPetId)
+            : null;
+        let steps = 0;
+        try {
+            const cachedSteps = this.paperWx?.getStorageSync?.(WERUN_STEPS_STORAGE_KEY);
+            if (cachedSteps && typeof cachedSteps.steps === 'number' && cachedSteps.date === this.today) {
+                steps = cachedSteps.steps;
+            }
+        } catch (_) {}
+        const spark = pet ? pet.spark : snap.spark;
+        return travelLifestyle.evaluateTravelLifestyle({
+            food: pet ? pet.inventory?.food : snap.food,
+            water: pet ? pet.inventory?.water : snap.water,
+            satiety: pet ? pet.care?.satiety : snap.satiety,
+            hydration: pet ? pet.care?.hydration : snap.hydration,
+            mood: pet ? pet.care?.mood : snap.mood,
+            sparkLevel: spark?.level || 0,
+            sparkActive: spark?.status === 'ACTIVE',
+            steps,
+        });
+    },
+    readTravelPhotoCache(account, petId, date) {
+        if (typeof diaryPhotoStore?.readDiaryPhoto !== 'function') return null;
+        return diaryPhotoStore.readDiaryPhoto(this.paperWx, { account, petId, date });
+    },
+    saveTravelPhotoCache(account, petId, date, payload) {
+        if (typeof diaryPhotoStore?.saveDiaryPhoto !== 'function' || !payload?.url) return;
+        const ids = [petId];
+        const bindingPetId = this.currentCharacterPetId?.();
+        if (bindingPetId && bindingPetId !== petId) ids.push(bindingPetId);
+        diaryPhotoStore.saveDiaryPhoto(this.paperWx, {
+            account,
+            birdIds: ids,
+            date,
+            url: payload.url,
+            source: payload.source || 'travel_postcard',
+            tier: payload.tier || '',
+            badge: payload.badge || '',
+        });
+    },
     chooseLetterReply() {
         const pending = (this.dayLoad?.entry?.letters || []).filter(letter => !letter.reply);
         if (!pending.length) { this.openPaperNote(); return; }
@@ -401,6 +457,11 @@ Page({
         const draft = this.noteDrafts.get(this.dayLoad?.key);
         const storedAi = entry && this.aiDrafts.get(this.dayLoad.key);
         const ai = storedAi && storedAi.version === aiEntryVersion(entry) ? storedAi : null;
+        const cachedPhoto = this.readTravelPhotoCache(this.diary?.accountId, this.currentBirdId, active);
+        const displayRecord = entry
+            ? (entry.photoUrl || entry.imageUrl || !cachedPhoto?.url ? entry : { ...entry, photoUrl: cachedPhoto.url })
+            : null;
+        const lifestyle = this.currentTravelLifestyle();
         this.setData({
             ...notebook.updateContext(this),
             characterDiary: this.isCharacterDiary(this.currentBirdId),
@@ -417,7 +478,9 @@ Page({
                 this.character?.bindingPetId ? [{ label: '原角色手账' }] : []),
             birdIndex: Math.max(0, index), birdName: bird?.label || '', avatar: bird?.avatar || '',
             mood: entry?.mood || 'empty', moodLabel: MOOD[entry?.mood] || '',
-            record: entry || null, activities, kindLabel, letters: entry?.letters || [],
+            record: displayRecord, activities, kindLabel, letters: entry?.letters || [],
+            travelLifestyle: lifestyle,
+            travelPhotoUrl: displayRecord?.photoUrl || cachedPhoto?.url || '',
             calendarError: this.calendarLoad?.error || '', dayError: this.dayLoad?.error || '',
             dayLoading: Boolean(this.dayLoad?.loading), dayFeedback: this.dayLoad?.feedback || '',
             expandedLetterId: this.expandedLetterId, readingLetterId: this.readAttempt?.day === this.dayLoad ? this.readAttempt?.id || '' : '',

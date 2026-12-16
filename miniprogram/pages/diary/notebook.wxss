@@ -64,8 +64,20 @@
   border-radius:14rpx; background:#fffdf8; border:1rpx solid #ede4d6;
 }
 .folio-date-head {
-  flex:none; text-align:center; padding:24rpx 0 8rpx; font-size:30rpx; color:#9e8b76;
+  flex:none; display:flex; align-items:center; justify-content:center; gap:12rpx;
+  text-align:center; padding:24rpx 24rpx 8rpx; font-size:30rpx; color:#9e8b76;
   font-family:DiaryHand,NotebookHand,"Kaiti SC",STKaiti,KaiTi,serif; letter-spacing:2rpx;
+}
+.folio-lifestyle-badge {
+  display:inline-flex; align-items:center; padding:2rpx 14rpx; border-radius:20rpx;
+  font:500 20rpx/1.45 system-ui,-apple-system,"PingFang SC",sans-serif; letter-spacing:0;
+  color:#7a6450; background:#f3ead9; border:1rpx solid #e3d5be;
+}
+.folio-lifestyle-badge.tier-poor {
+  color:#855b3c; background:#f6ece2; border-color:#e4ccb5;
+}
+.folio-lifestyle-badge.tier-luxury {
+  color:#8a5e18; background:#fbf1d6; border-color:#ebd294;
 }
 .folio-doodle {
   flex:none; width:82%; height:64rpx; margin:0 auto 10rpx; opacity:.92; pointer-events:none;
@@ -148,8 +160,8 @@
 }
 
 .folio-ai-buttons {
-  position:absolute; left:7.6%; bottom:calc(env(safe-area-inset-bottom) + 52rpx);
-  display:flex; align-items:center; gap:10rpx; z-index:2;
+  position:absolute; left:7.6%; right:20%; bottom:calc(env(safe-area-inset-bottom) + 52rpx);
+  display:flex; flex-wrap:wrap; align-items:center; gap:10rpx; z-index:2;
 }
 .folio-frame .folio-ai-action { font-size:21rpx; }
 .folio-ai-pill {

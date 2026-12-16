@@ -134,7 +134,7 @@ Component({
             return this.data.isRelease || this.nestNavIcons?.size === 2;
         },
         openNestShop() {
-            if (this.data.isRelease || isReleaseVersion()) return;
+            if (this.data?.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];
             if (page && page.route === 'pages/index/index' && typeof page.openNestShop === 'function') {
@@ -142,7 +142,7 @@ Component({
             }
         },
         openCorgiMenu() {
-            if (this.data.isRelease || isReleaseVersion()) return;
+            if (this.data?.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];
             if (page && page.route === 'pages/index/index' && typeof page.toggleCorgiMenu === 'function') {
@@ -152,7 +152,7 @@ Component({
         switchTab: function (event) {
             const dataset = event.currentTarget.dataset;
             const url = dataset.path;
-            if ((this.data.isRelease || isReleaseVersion()) && url === '/pages/shop/shop') return;
+            if ((this.data?.isRelease || isReleaseVersion()) && url === '/pages/shop/shop') return;
             if (indexOfRoute(url) < 0 || this.switching) return;
             const pages = getCurrentPages();
             if (pages.length && '/' + pages[pages.length - 1].route === url) return;

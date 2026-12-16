@@ -1,6 +1,7 @@
 'use strict';
 
 const ai = require('../../utils/diary-ai');
+const photoAi = require('../../utils/photo-ai-model');
 const store = require('../../utils/store');
 
 const generation = {
@@ -45,9 +46,11 @@ async function write(page, kind, letterId) {
             if (!id.data?.requestId) throw new Error('暂时无法创建这次记录，请重试。');
             let text = source;
             if (generation[kind]) {
-                text = await ai.generateDiaryText(page.paperWx, {
-                    kind: generation[kind], birdName: page.data.birdName, text: source,
-                });
+                const payload = { kind: generation[kind], birdName: page.data.birdName, text: source };
+                if (kind === 'bird_line' && typeof page.currentTravelLifestyle === 'function') {
+                    payload.lifestyle = page.currentTravelLifestyle();
+                }
+                text = await ai.generateDiaryText(page.paperWx, payload);
             }
             if (!active(page, day, account, attempt)) return;
             body = { ...fields, requestId: id.data.requestId, text };
@@ -99,4 +102,46 @@ async function write(page, kind, letterId) {
     }
 }
 
-module.exports = { write };
+async function generateTravelPhoto(page) {
+    const day = page.dayLoad;
+    const account = page.diary?.accountId;
+    if (!page.diaryVisible || !day?.entry || day.loading || day.error || !account || !page.isCharacterDiary(day.petId) || page.travelPhotoBusy) return;
+    const lifestyle = typeof page.currentTravelLifestyle === 'function' ? page.currentTravelLifestyle() : null;
+    const bird = {
+        characterId: day.petId,
+        name: page.data.birdName || '桂花鸟',
+        osmanthus: String(page.data.birdName || '').includes('桂花') || day.petId === '8e70ab18e3505cf7b7f5eab41c17c8f8',
+    };
+    const diaryText = day.entry.text || '';
+    page.travelPhotoBusy = true;
+    page.setData({ travelPhotoBusy: true, entryFeedback: '' });
+    try {
+        const result = await photoAi.generateTravelPostcard(page.paperWx, {
+            bird,
+            lifestyle,
+            diaryText,
+        });
+        if (!page.diaryVisible || page.diary?.accountId !== account || page.dayLoad?.key !== day.key) return;
+        const url = result.localPath || result.remoteUrl;
+        if (typeof page.saveTravelPhotoCache === 'function') {
+            page.saveTravelPhotoCache(account, day.petId, day.date, {
+                url,
+                tier: lifestyle?.tier || 'cozy',
+                badge: lifestyle?.badge || '',
+            });
+        }
+        page.setData({
+            travelPhotoUrl: url,
+            'record.photoUrl': url,
+        });
+    } catch (error) {
+        if (page.diaryVisible && page.diary?.accountId === account && page.dayLoad?.key === day.key) {
+            page.setData({ entryFeedback: error?.message || '旅行照生成失败，请稍后重试。' });
+        }
+    } finally {
+        page.travelPhotoBusy = false;
+        if (page.diaryVisible) page.setData({ travelPhotoBusy: false });
+    }
+}
+
+module.exports = { write, generateTravelPhoto };

@@ -1,13 +1,13 @@
 <image wx:if="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
 <image wx:else bindload="settleNestImage" data-preload-slot="poster" data-src="{{corgiPoster}}" class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
-<video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player-{{item.token}}" class="page-scene corgi-player {{item.visible ? 'is-playing' : ''}} {{item.token === corgiActiveToken ? 'is-front' : 'is-retiring'}}"
+<video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player-{{item.token}}" class="page-scene corgi-player {{item.visible ? 'is-playing' : ''}} {{item.token === corgiActiveToken ? 'is-front' : 'is-retiring'}} {{candidateUrl ? 'is-obscured' : ''}}"
     style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" data-token="{{item.token}}" src="{{item.url}}"
     poster="{{item.poster || (osmanthusBackdropActive ? birdScenePoster : corgiPoster)}}"
     muted="{{!!candidateUrl || !!sheet || item.sound === false || item.token !== corgiActiveToken}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
     object-fit="cover" show-center-play-btn="{{false}}" show-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
     enable-progress-gesture="{{false}}" show-mute-btn="{{false}}" bindplay="onCorgiPlay" bindtimeupdate="onCorgiFrame"
     bindended="onCorgiEnded" binderror="onCorgiError"></video>
-<image wx:if="{{candidateUrl}}" class="page-scene" src="{{candidateUrl}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+<image wx:if="{{candidateUrl}}" class="page-scene candidate-scene" src="{{candidateUrl}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <view class="corgi-shade"></view>
 <view class="nest" style="height:{{layout.pageHeight}}rpx" capture-bind:touchstart="onNestTouch">
     <view wx:if="{{osmanthusBackdropActive}}" id="osmanthus-scene-touch" class="osmanthus-scene-touch" aria-role="button" aria-label="与桂花鸟互动" catchtap="touchBirdScene"></view>
@@ -62,6 +62,24 @@
             <view class="landscape-icon" aria-hidden="true"><view class="landscape-sun"></view><view class="landscape-hill"></view></view>
         </view>
     </view>
+
+    <!-- 饱食 / 水分不足时的汉堡与奶瓶需求气泡（已领养按云端状态，免领养体验支持本地交互体验） -->
+    <block wx:if="{{!corgiMenuOpen && !sheet}}">
+        <block wx:if="{{hasBird && !previewBird}}">
+            <block wx:if="{{!adoptedNeedHidden}}">
+                <block wx:for="{{needs}}" wx:key="key">
+                    <view wx:if="{{item.isCurrent && (item.key === 'food' || item.key === 'water')}}" class="need-thought" style="top:{{layout.toolsTop + 120}}rpx" data-key="{{item.key}}" catchtap="onNeed" role="button" aria-label="{{item.key === 'food' ? '喂食' : '喂水'}}">
+                        <image wx:if="{{!needImageErrors[item.key]}}" class="need-thought-image {{item.key === 'water' ? 'is-water' : ''}}" src="{{item.key === 'food' ? needFoodUrl : needWaterUrl}}" mode="aspectFit" data-key="{{item.key}}" binderror="onNeedImageError"></image>
+                        <text wx:else class="need-thought-fallback">{{item.key === 'food' ? '喂食' : '喂水'}}</text>
+                    </view>
+                </block>
+            </block>
+        </block>
+        <view wx:elif="{{osmanthusBackdropActive && !previewNeedHidden && (previewNeed === 'food' || previewNeed === 'water')}}" class="need-thought" style="top:{{layout.toolsTop + 120}}rpx" data-key="{{previewNeed}}" catchtap="onNeed" role="button" aria-label="{{previewNeed === 'food' ? '喂食' : '喂水'}}">
+            <image wx:if="{{!needImageErrors[previewNeed]}}" class="need-thought-image {{previewNeed === 'water' ? 'is-water' : ''}}" src="{{previewNeed === 'food' ? needFoodUrl : needWaterUrl}}" mode="aspectFit" data-key="{{previewNeed}}" binderror="onNeedImageError"></image>
+            <text wx:else class="need-thought-fallback">{{previewNeed === 'food' ? '喂食' : '喂水'}}</text>
+        </view>
+    </block>
 </view>
 
 <!-- 未登录时将登录入口放在底部导航两项之间。 -->

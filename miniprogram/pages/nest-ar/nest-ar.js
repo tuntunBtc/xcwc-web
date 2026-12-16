@@ -23,12 +23,13 @@ function systemCameraDenied() {
 Page({
     data: {
         top: 24, menuHeight: 32, renderWidth: 1, renderHeight: 1, models: [], birds: BIRDS, selected: 'original',
-        mode: 'models', videoUrl: '', preparing: false, active: false, loaded: false, tracking: false, planeReady: false, placed: false,
+        mode: 'video', videoUrl: BIRD_VIDEO_URL, preparing: false, active: false, loaded: false, tracking: false, planeReady: false, placed: false,
         stage: 'intro', hint: '',
     },
 
     onLoad() {
         this.visible = true;
+        this.autoStartPending = true;
         this.scale = 1;
         this.videoPosition = { x: 0, z: 0 };
         let menu = {};
@@ -60,8 +61,9 @@ Page({
             this.systemSettingsPending = false;
             this.resume = true;
         }
-        if (this.resume) {
+        if (this.resume || this.autoStartPending) {
             this.resume = false;
+            this.autoStartPending = false;
             this.start();
         } else {
             this.watchStartup();
@@ -123,15 +125,11 @@ Page({
         });
     },
 
-    chooseArMode(event) {
+    chooseArMode() {
         if (this.data.active || this.data.preparing || this.requesting) return;
-        const mode = event.currentTarget.dataset.mode === 'video' ? 'video' : 'models';
-        if (mode !== this.data.mode) {
-            this.scale = 1;
-            this.videoPosition = { x: 0, z: 0 };
-            this.positions = new Map(BIRDS.map(bird => [bird.key, { x: bird.x, z: bird.z }]));
-        }
-        this.setData({ mode, videoUrl: mode === 'video' ? BIRD_VIDEO_URL : '', stage: 'intro', hint: '' });
+        this.scale = 1;
+        this.videoPosition = { x: 0, z: 0 };
+        this.setData({ mode: 'video', videoUrl: BIRD_VIDEO_URL, stage: 'intro', hint: '' });
     },
 
     async mount() {

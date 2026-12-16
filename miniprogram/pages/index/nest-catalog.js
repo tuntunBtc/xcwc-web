@@ -5,6 +5,35 @@ const { assetUrl } = require('../../utils/api-root');
 
 // Discard an unused preview if the operator has spent a while in the nest.
 const PREVIEW_WINDOW_MS = 15000;
+const IP_COVERS_STORAGE_KEY = 'xcwh_ip_covers_v1';
+
+function readCachedCovers() {
+    try {
+        const raw = typeof wx !== 'undefined' && typeof wx.getStorageSync === 'function'
+            ? wx.getStorageSync(IP_COVERS_STORAGE_KEY)
+            : null;
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function saveCovers(page, roles) {
+    const map = {};
+    for (const role of roles) {
+        if (role?.id && role.brand?.coverAssetId) {
+            map[role.id] = assetUrl('/bird/v1/content/assets/' + role.brand.coverAssetId);
+        }
+    }
+    if (Object.keys(map).length) {
+        page.characterCoverById = { ...(page.characterCoverById || {}), ...map };
+        try {
+            if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
+                wx.setStorageSync(IP_COVERS_STORAGE_KEY, page.characterCoverById);
+            }
+        } catch (_) {}
+    }
+}
 
 function readChoices(page) {
     if (page.previewChoicesRequest) return page.previewChoicesRequest.promise;
@@ -17,6 +46,7 @@ function readChoices(page) {
             success(response) {
                 const roles = response.data?.content?.characters;
                 if (response.statusCode !== 200 || !Array.isArray(roles)) return reject();
+                saveCovers(page, roles);
                 resolve(roles.filter(role => role.adoptionEnabled && role.id && role.name).map(role => ({
                     characterId: role.id, petId: 'preview-' + role.id, name: role.name,
                     avatar: assetUrl('/bird/v1/content/assets/' + role.brand?.coverAssetId),
@@ -31,7 +61,9 @@ function readChoices(page) {
 }
 
 module.exports = {
+    readCachedCovers,
     async warmNestCatalog() {
+        if (!this.characterCoverById) this.characterCoverById = readCachedCovers();
         if (this.catalogWarmup || !this.cloudVisible || this.data.sheet) return;
         const warm = {};
         this.catalogWarmup = warm;
@@ -39,12 +71,14 @@ module.exports = {
             try {
                 warm.choices = await readChoices(this);
                 warm.receivedAt = Date.now();
+                if (this.cloudVisible && typeof this.refresh === 'function') this.refresh();
             } catch { /* Retry on opening the picker. */ }
         }
         await this.warmNestShopCovers(warm);
     },
 
     async loadPreviewBirds() {
+        if (!this.characterCoverById) this.characterCoverById = readCachedCovers();
         if (!config.API_BASE) return;
         const sheet = this.data.sheet;
         const view = this.cloudView;
@@ -57,7 +91,10 @@ module.exports = {
         try {
             const birds = await readChoices(this);
             if (warm) delete warm.choices;
-            if (visible()) this.setData({ previewChoices: birds });
+            if (visible()) {
+                this.setData({ previewChoices: birds });
+                if (typeof this.refresh === 'function') this.refresh();
+            }
         } catch {
             if (visible()) {
                 this.setData({ previewChoices: [] });

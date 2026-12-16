@@ -27,16 +27,15 @@
         </block>
     </view>
 
-    <view wx:if="{{!active}}" class="intro">
+    <view wx:if="{{!active && stage !== 'intro'}}" class="intro">
         <text class="title">桂花鸟 AR</text>
-        <view class="choices">
-            <button class="choice {{mode === 'models' ? 'selected' : ''}}" data-mode="models" bindtap="chooseArMode">桂花鸟模型</button>
-            <button class="choice {{mode === 'video' ? 'selected' : ''}}" data-mode="video" bindtap="chooseArMode">桂花鸟视频</button>
-        </view>
-        <text>{{hint || (videoUrl ? '扫描桌面，把桂花鸟视频摆到桌上。' : '打开相机，把四只桂花鸟摆到桌上。')}}</text>
+        <text>{{hint || '扫描桌面，把桂花鸟视频摆到桌上。'}}</text>
         <button wx:if="{{stage === 'system-permission'}}" class="primary" bindtap="openSystemCameraSettings">前往系统设置</button>
         <button wx:elif="{{stage === 'permission'}}" class="primary" bindtap="openCameraSettings">打开相机权限</button>
-        <button wx:else class="primary" bindtap="start" loading="{{preparing}}" disabled="{{preparing}}">{{preparing ? '加载模型中' : stage === 'intro' ? '开始 AR' : '重试'}}</button>
+        <button wx:else class="primary" bindtap="start" loading="{{preparing}}" disabled="{{preparing}}">{{preparing ? '正在启动 AR' : '重试'}}</button>
+    </view>
+    <view wx:elif="{{!active}}" class="intro">
+        <text>正在启动 AR 相机…</text>
     </view>
 
     <view wx:elif="{{placed}}" class="controls">
@@ -48,7 +47,7 @@
             <button class="quiet" catchtap="reposition">重新放置</button>
     </view>
     <view wx:else class="placement">
-        <text wx:if="{{hint || !loaded || !tracking}}" class="placement-hint">{{hint || '正在准备相机和模型…'}}</text>
+        <text wx:if="{{hint || !loaded || !tracking}}" class="placement-hint">{{hint || '正在准备相机和视频…'}}</text>
         <button wx:if="{{loaded && tracking && planeReady}}" class="primary" bindtap="place">召唤小鸟</button>
     </view>
 </view>

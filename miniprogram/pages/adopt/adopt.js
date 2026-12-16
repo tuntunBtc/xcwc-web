@@ -314,6 +314,18 @@ Page(cloudUI.page({
         }
     },
 
+    enterWelcomeVideo() {
+        if (this.navigationPending || this.unloaded) return;
+        this.navigationPending = true;
+        wx.redirectTo({
+            url: '/pages/nest-video/nest-video?from=adopt',
+            fail: () => {
+                this.navigationPending = false;
+                this.leavePage(false);
+            },
+        });
+    },
+
     handleInput(event) {
         if (!this.data.ready || this.data.alreadyMine || this.data.submitting) return;
         const nickname = chars(event.detail.value).slice(0, 6).join('');
@@ -362,6 +374,6 @@ Page(cloudUI.page({
             return;
         }
         wx.showToast({ title: '已保存到云端', icon: 'success' });
-        this.adoptTimer = setTimeout(() => this.leavePage(false), 600);
+        this.adoptTimer = setTimeout(() => this.enterWelcomeVideo(), 600);
     },
 }));

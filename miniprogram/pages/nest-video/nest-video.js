@@ -3,7 +3,8 @@ const VIDEO_URL = 'https://assets.xinchengip.com/bird/v1/oss/uploads/c9fe41e1a3a
 Page({
     data: { src: '', error: '', backTop: 48, backHeight: 32 },
 
-    onLoad() {
+    onLoad(options) {
+        this.fromAdopt = options?.from === 'adopt';
         const menu = wx.getMenuButtonBoundingClientRect();
         if (menu && menu.height > 0 && menu.top > 0) {
             this.setData({ backTop: menu.top, backHeight: menu.height });
@@ -35,14 +36,15 @@ Page({
         if (event.type !== 'ended' && this.data.src) {
             wx.createVideoContext('bird-video', this).pause();
         }
-        wx.navigateBack({
-            fail: () => wx.switchTab({
-                url: '/pages/index/index',
-                fail: () => {
-                    this.leaving = false;
-                    this.setData({ src: '', error: '返回失败，请重试。' });
-                },
-            }),
-        });
+        const onFail = () => {
+            this.leaving = false;
+            this.setData({ src: '', error: '返回失败，请重试。' });
+        };
+        const toNestTab = () => wx.switchTab({ url: '/pages/index/index', fail: onFail });
+        if (this.fromAdopt) {
+            wx.reLaunch({ url: '/pages/index/index', fail: toNestTab });
+            return;
+        }
+        wx.navigateBack({ fail: toNestTab });
     },
 });

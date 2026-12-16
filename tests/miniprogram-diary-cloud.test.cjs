@@ -37,12 +37,14 @@ function harness(routes, options = {}, initialSnapshot = owner('account-one'), a
     };
     const characterNotebook = {};
     vm.runInNewContext(fs.readFileSync(path.join(directory, 'character-notebook.js'), 'utf8'), {
-        require: name => name === '../../utils/diary-ai' ? ai : store, module: characterNotebook,
+        require: name => name === '../../utils/diary-ai' ? ai : name === '../../utils/photo-ai-model' ? {} : store, module: characterNotebook,
     });
     vm.runInNewContext(source, {
         Page: value => { definition = value; },
         require: name => name === './plan-sync' ? { sync() {} } : name === './character-notebook' ? characterNotebook.exports : name === './diary-data' ? diaryAccount :
-            name === './notebook' ? require(path.join(directory, 'notebook.js')) : store,
+            name === './notebook' ? require(path.join(directory, 'notebook.js')) :
+            name === '../../utils/travel-lifestyle' ? require(path.join(directory, '../../utils/travel-lifestyle.js')) :
+            name === '../../utils/diary-photo-store' ? require(path.join(directory, '../../utils/diary-photo-store.js')) : store,
         Date: class extends Date { static now() { return clock; } },
         setTimeout: () => 1,
         clearTimeout() {},

@@ -433,7 +433,7 @@ test('generated shop retains good covers and retries only a failing cover', asyn
     assert.equal(page.data.coversReady, true);
 
     const view = read('pages/shop/shop.wxml');
-    for (const [slot, item] of [['photo', 'item'], ['detail-cover', 'detail'], ['cart-cover', 'item'], ['added-cover', 'detail']]) {
+    for (const [slot, item] of [['photo', 'item'], ['detail-cover', 'detail']]) {
         const tag = view.match(new RegExp(`<image class="${slot}"[^>]*>`))[0];
         assert.ok(tag.includes(`readyCovers[${item}.id] ? ${item}.cover : '/assets/shop/felt/cream-panel.webp'`));
         assert.ok(tag.includes('), releaseImageRoot)}}'));

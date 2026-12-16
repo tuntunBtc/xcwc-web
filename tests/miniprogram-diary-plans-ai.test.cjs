@@ -10,9 +10,9 @@ const known = { id, sourceDate: '2026-12-01', eventDate: '2026-12-09', descripti
 function client(changes, options = {}) {
     const requests = [];
     const cloud = { init() {}, extend: { AI: { createModel(group) {
-        assert.equal(group, 'hunyuan-v3');
+        assert.equal(group, 'cloudbase');
         return { async generateText(request) {
-            assert.equal(request.model, 'hy3');
+            assert.equal(request.model, 'hy4-flash');
             requests.push(request.messages);
             if (options.error) throw options.error;
             return { choices: [{ finish_reason: options.finish || 'stop', message: {

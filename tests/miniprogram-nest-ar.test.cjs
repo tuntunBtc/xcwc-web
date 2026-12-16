@@ -107,15 +107,17 @@ function harness({ deny = false, systemDenied = false, placementError, captureEr
         waitForModels: () => loading, detectPlane: () => { plane = true; } };
 }
 
-test('AR 等相机、模型与平面就绪后放置四鸟，拖动只改变选中模型', async () => {
-    const { page, requests, moves, zooms, nodes, waitForModels, detectPlane } = harness();
+test('AR 进入页面默认走桂花鸟视频模式并自动启动，无需下载旧模型', async () => {
+    const { page, requests, waitForModels, detectPlane } = harness();
     try {
-        page.start();
+        assert.equal(page.data.mode, 'video');
+        assert.ok(page.data.videoUrl);
+        page.onShow();
         assert.equal(page.data.preparing, true);
         await waitForModels();
         assert.equal(page.data.active, true);
-        assert.deepEqual(requests, ['original', 'color', 'profile', 'plush']);
-        assert.equal(page.data.models.map(model => [model.x, model.z]).flat().join(','), '-0.13,0.12,0.13,0.12,-0.13,-0.12,0.13,-0.12');
+        assert.deepEqual(requests, []);
+        assert.equal(page.data.models.length, 0);
         page.onTracking();
         page.place();
         assert.equal(page.data.placed, false);
@@ -123,26 +125,11 @@ test('AR 等相机、模型与平面就绪后放置四鸟，拖动只改变选�
         page.onPlane({ detail: { ready: true } });
         page.place();
         assert.match(page.data.hint, /定位标记/);
-        page.onPlane({ detail: { ready: true } });
-        assert.match(page.data.hint, /定位标记/);
         detectPlane();
         page.onPlane({ detail: { ready: true } });
         assert.equal(page.data.planeReady, true);
         page.place();
         assert.equal(page.data.placed, true);
-        assert.equal(nodes.get('flock').visible, true);
-        assert.equal(nodes.get('plane-marker').visible, false);
-        page.selectBird({ currentTarget: { dataset: { key: 'plush' } } });
-        page.dragStart({ touches: [{ clientX: 40, clientY: 50 }] });
-        page.dragMove({ touches: [{ clientX: 400, clientY: 50 }] });
-        assert.deepEqual(moves, [[0.55, 0.1, -0.12]]);
-        page.dragEnd();
-        page.dragMove({ touches: [{ clientX: 420, clientY: 80 }] });
-        assert.equal(moves.length, 1);
-        page.dragStart({ touches: [{ clientX: 30, clientY: 30 }, { clientX: 130, clientY: 30 }] });
-        page.dragMove({ touches: [{ clientX: 30, clientY: 30 }, { clientX: 260, clientY: 30 }] });
-        assert.deepEqual(zooms, [[1, 1, 1], [1.8, 1.8, 1.8]]);
-        assert.equal(moves.length, 1);
         const patches = [];
         const setData = page.setData;
         page.setData = (patch, callback) => {
@@ -154,11 +141,12 @@ test('AR 等相机、模型与平面就绪后放置四鸟，拖动只改变选�
         assert.equal(page.data.active, true);
         assert.equal(page.data.tracking, false);
         assert.equal(page.data.planeReady, false);
-        assert.equal(page.data.models.find(model => model.key === 'plush').x, 0.55);
         assert.deepEqual(patches.map(patch => patch.active), [false, true]);
-        assert.equal(requests.length, 4);
         page.onHide();
         assert.equal(page.data.active, false);
+        const wxml = fs.readFileSync(path.join(root, 'nest-ar.wxml'), 'utf8');
+        assert.doesNotMatch(wxml, /桂花鸟模型/);
+        assert.doesNotMatch(wxml, /开始 AR/);
     } finally {
         page.onUnload();
     }
@@ -341,7 +329,7 @@ test('平面丢失清除提示，切换模式重置位置和缩放', () => {
     page.chooseArMode({ currentTarget: { dataset: { mode: 'video' } } });
     assert.equal(page.scale, 1);
     assert.equal(page.videoPosition.x, 0);
-    assert.equal(page.positions.get('original').x, -0.13);
+    assert.equal(page.data.mode, 'video');
 });
 
 test('组件卸载暂停并释放视频纹理，页面停止时暂停播放', () => {

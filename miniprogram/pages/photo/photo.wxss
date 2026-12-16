@@ -304,6 +304,18 @@
 .draft-note { font-size: 26rpx; line-height: 1.7; color: #755d3f; margin: 24rpx 0; }
 .create-area { position: relative; margin-top: 30rpx; }
 .generate-flower { position: absolute; left: -16rpx; top: -30rpx; width: 78rpx; height: 78rpx; z-index: 2; }
+.ai-generate {
+    position: relative; width: 100%; min-height: 112rpx; margin-bottom: 20rpx; padding: 0 28rpx; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+    border: 6rpx solid #fff2c6; border-radius: 60rpx;
+    background: linear-gradient(#f5b742, #e59326);
+    color: #fffdf6; font-size: 34rpx; font-weight: 750; letter-spacing: 1rpx;
+    box-shadow: 0 6rpx 12rpx rgba(186,118,22,.24), inset 0 6rpx 14rpx #ffe094;
+    text-shadow: 0 2rpx 2rpx rgba(154,88,12,.32);
+}
+.ai-generate.is-busy { opacity: 0.78; }
+.ai-generate-text { text-align: center; }
+.ai-generate-hint { margin: -8rpx 0 18rpx; text-align: center; font-size: 23rpx; color: #8c6228; line-height: 1.5; }
 .generate {
     position: relative; width: 100%; min-height: 122rpx;
     display: flex; align-items: center; justify-content: center; gap: 20rpx;
@@ -394,6 +406,8 @@
 .viewer-note { margin: 0 0 24rpx; text-align: center; color: #5b7549; font-size: 26rpx; }
 .viewer-save { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; min-height: max(96rpx, 44px); border-radius: 24rpx; background: #5b7549; color: #fffdf1; font-weight: 600; font-size: 32rpx; }
 .viewer-save.is-pending { opacity: 0.65; }
+.viewer-diary-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; min-height: max(88rpx, 44px); margin-top: 16rpx; border-radius: 24rpx; border: 2rpx solid #c7d1b3; background: #eef3e2; color: #476037; font-weight: 600; font-size: 28rpx; }
+.viewer-diary-btn.is-added { border-color: #d8c7a3; background: #faf4e6; color: #7a5c38; }
 .viewer-hint { margin: 20rpx 0 0; text-align: center; font-size: 24rpx; line-height: 1.7; color: #718464; }
 .viewer-other { margin-top: 24rpx; font-size: 24rpx; color: #809171; }
 .other-summary { min-height: 44px; min-height: max(88rpx, 44px); display: flex; align-items: center; }

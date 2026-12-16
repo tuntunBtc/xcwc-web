@@ -158,6 +158,9 @@ Page(cloudUI.page({
         stats: [],
         needs: [],
         needImageErrors: {},
+        adoptedNeedHidden: false,
+        previewNeed: 'food',
+        previewNeedHidden: false,
         needFoodUrl: 'https://assets.xinchengip.com/mini/media/8eafcd32ac21c9635d1ee32d3e8fed3ddae9a6013f9ed743647b1f478712e65f.webp',
         needWaterUrl: 'https://assets.xinchengip.com/mini/media/571b68b9b59f49eafff430bf795cf527323bdc4fa05dcdec3214bcd04ffbcbdb.webp',
         speech: '',
@@ -214,13 +217,17 @@ Page(cloudUI.page({
         const poster = bird
             ? (key === 'bird-sleeping' || key === 'bird-wake' ? BIRD_SLEEPING_POSTER : BIRD_AWAKE_POSTER)
             : this.data.corgiPoster;
-        return { url: corgiMediaUrl(key + '.mp4'), poster, sound: !['idle', 'bird-sleeping'].includes(key) };
+        const url = corgiMediaUrl(key + '.mp4');
+        if (!url) return null;
+        return { url, poster, sound: !['idle', 'bird-sleeping'].includes(key) };
     },
 
     warmNestVideos() {
         const bird = !!this.data.osmanthusBackdropActive;
         const keys = bird
-            ? ['bird-awake', 'bird-eat', 'bird-doze', 'bird-sleeping', 'bird-wake']
+            ? (this.nestPet
+                ? ['bird-awake', 'bird-angry', 'bird-eat', 'bird-doze', 'bird-sleeping', 'bird-wake']
+                : ['bird-awake', 'bird-doze', 'bird-sleeping', 'bird-wake'])
             : ['idle', 'touch_response', 'eating', 'wagging-tail'];
         const urls = [];
         for (const key of keys) {
@@ -284,7 +291,7 @@ Page(cloudUI.page({
         }, delay);
     },
 
-    touchBirdScene() {
+    touchBirdScene(event) {
         if (!this.cloudVisible || !this.data.osmanthusBackdropActive || this.data.corgiMenuOpen || this.data.sheet) return;
         const phase = this.data.corgiAction;
         if (phase === 'bird-doze') {
@@ -299,6 +306,15 @@ Page(cloudUI.page({
             this.showBirdClip('bird-wake');
             return;
         }
+        if (phase === 'bird-awake' && this.nestPet && this.publishedAction('bird-angry')) {
+            const touch = event?.changedTouches?.[0];
+            const x = touch?.clientX ?? event?.detail?.x;
+            const y = touch?.clientY ?? event?.detail?.y;
+            if (nestFoot.isSceneFootTap(x, y, this.data.layout)) {
+                this.recordBirdTouch(false);
+                this.showBirdClip('bird-angry');
+            }
+        }
     },
 
     publishedAction(key) {
@@ -312,6 +328,8 @@ Page(cloudUI.page({
         if (this.publishedAction('bird-doze') && this.publishedAction('bird-sleeping') && this.publishedAction('bird-wake')) {
             menu.unshift(BIRD_ACTIONS[0]);
         }
+        const angry = this.publishedAction('bird-angry');
+        if (angry) menu.push({ key: 'bird-angry', label: angry.label || '生气', icon: 'speak' });
         for (const action of Object.values(this.nestBindings || {})) {
             if (!Object.values(nestInteractions.codes).includes(action.code)) menu.push({key:'bird-extra-'+action.code,label:action.label,icon:'speak'});
         }
@@ -338,7 +356,7 @@ Page(cloudUI.page({
             this.setData({ backgroundRole: role, candidateUrl: '', candidateNumber: 0, candidateCount: 0 });
         }
         const key = [this.cloudView,petId,role].join('|');
-        this.nestPoster = avatar || this.data.osmanthusBackdropUrl;
+        this.nestPoster = this.publishedAction('bird-awake')?.poster || BIRD_AWAKE_POSTER || this.data.osmanthusBackdropUrl;
         if (this.nestSelection !== key) {
             this.nestSelection = key;
             this.nestToken = (this.nestToken || 0) + 1;
@@ -346,6 +364,7 @@ Page(cloudUI.page({
             this.nestBindings = null;
             this.nestRequest = null;
             this.nestRefreshAt = 0;
+            this.nestPoster = BIRD_AWAKE_POSTER || this.data.osmanthusBackdropUrl;
             if (this.data.osmanthusBackdropActive) {
                 if (petId) this.staticBird();
                 else this.showBirdClip('bird-awake');
@@ -358,11 +377,17 @@ Page(cloudUI.page({
         this.nestRequest = nestInteractions.read(wx, config.API_BASE, role).then(actions => {
             if (!this.cloudVisible || this.nestToken !== ticket) return;
             this.nestRequest = null;
-            this.nestBindings = actions;
+            if (!actions) {
+                if (this.nestBindings) return;
+                this.nestBindings = null;
+            } else {
+                this.nestBindings = actions;
+            }
+            this.nestPoster = this.publishedAction('bird-awake')?.poster || BIRD_AWAKE_POSTER || this.data.osmanthusBackdropUrl;
             if (this.data.corgiCategory === 'bird') this.setData({corgiActions:this.birdMenu()});
             if (!this.data.osmanthusBackdropActive || this.data.corgiJob) return;
             const clip = this.currentCorgiClip(), current = this.publishedAction(this.data.corgiAction);
-            if (clip && current?.url === clip.url && current.sound === clip.sound) return;
+            if (clip && current?.url === (clip.remoteUrl || clip.url) && current.sound === clip.sound) return;
             if (this.publishedAction('bird-awake')) this.showBirdClip('bird-awake');
             else this.staticBird();
         });
@@ -381,10 +406,10 @@ Page(cloudUI.page({
     onOsmanthusBackdropError(event) {
         if (!this.data.osmanthusBackdropActive || event.currentTarget.dataset.src !== this.data.birdScenePoster) return;
         if (this.nestPet && this.nestPoster && this.data.birdScenePoster !== this.nestPoster) {
-            this.setData({birdScenePoster:this.nestPoster});
+            this.setData({ birdScenePoster: this.nestPoster });
             return;
         }
-        if (!this.nestPet && this.data.birdScenePoster !== this.data.osmanthusBackdropUrl) {
+        if (this.data.birdScenePoster !== this.data.osmanthusBackdropUrl) {
             this.setData({ birdScenePoster: this.data.osmanthusBackdropUrl });
         }
     },
@@ -440,6 +465,10 @@ Page(cloudUI.page({
             return this.doCare('feed', false);
         }
         if (key === 'bird-drink') return this.doCare('water', false);
+        if (key === 'bird-angry') {
+            if (this.publishedAction('bird-angry')) this.showBirdClip('bird-angry');
+            return;
+        }
         if (key.startsWith('bird-extra-')) {
             if (this.publishedAction(key)) this.showBirdClip(key);
             return;
@@ -550,7 +579,8 @@ Page(cloudUI.page({
             visible: false,
         };
         // A/B 双缓冲：同场景切换时保留上一条已出画的旧视频在底层，直到新视频出首帧后再延迟卸载，避免黑屏或闪回底图。
-        const prevVisible = bird === this.data.osmanthusBackdropActive && !this.data.sheet
+        // 重试时释放旧视频（单实例播放），避免部分机型双 video 硬件解码器冲突导致连续失败。
+        const prevVisible = bird === this.data.osmanthusBackdropActive && !this.data.sheet && retryCount === 0
             ? (this.data.corgiClips || []).find(c => c.visible)
             : null;
         const nextClips = prevVisible ? [prevVisible, nextClip] : [nextClip];
@@ -671,6 +701,10 @@ Page(cloudUI.page({
             this.setData({ birdScenePoster: poster, corgiClips: [], corgiPlaying: false });
             return;
         }
+        if (clip && !clip.loop && !this.data.corgiPlaying && (this.corgiRetryCount || 0) < 1) {
+            this.mountCorgiClip(clip.key, false, this.data.osmanthusBackdropActive, (this.corgiRetryCount || 0) + 1);
+            return;
+        }
         wx.showToast({ title: '动作加载失败，请再试一次', icon: 'none' });
         if (this.data.osmanthusBackdropActive && this.data.corgiAction === 'bird-doze' && this.birdWakePending) {
             const started = this.data.corgiPlaying;
@@ -702,8 +736,9 @@ Page(cloudUI.page({
         this.setCorgiMenu(false);
         const asleep = ['bird-doze', 'bird-sleeping'].includes(this.data.corgiAction);
         const resumedAction = asleep ? 'bird-sleeping' : 'bird-awake';
+        const rolePoster = this.nestPet ? (this.publishedAction(resumedAction)?.poster || this.nestPoster) : '';
         const nextPoster = this.data.osmanthusBackdropActive
-            ? (asleep ? BIRD_SLEEPING_POSTER : BIRD_AWAKE_POSTER)
+            ? (rolePoster || (asleep ? BIRD_SLEEPING_POSTER : BIRD_AWAKE_POSTER))
             : this.data.birdScenePoster;
         this.setData({
             corgiAction: this.data.osmanthusBackdropActive ? resumedAction : 'idle',
@@ -866,10 +901,38 @@ Page(cloudUI.page({
             clearTimeout(this.waterFxHideTimer);
             this.waterFxHideTimer = null;
         }
+        const needReset = {};
+        if (this.previewNeedTimer) {
+            clearTimeout(this.previewNeedTimer);
+            this.previewNeedTimer = null;
+            if (this.data.previewNeedHidden) needReset.previewNeedHidden = false;
+        }
+        if (this.adoptedNeedTimer) {
+            clearTimeout(this.adoptedNeedTimer);
+            this.adoptedNeedTimer = null;
+            if (this.data.adoptedNeedHidden) needReset.adoptedNeedHidden = false;
+        }
+        if (!this.nestUnloaded && (needReset.previewNeedHidden === false || needReset.adoptedNeedHidden === false)) {
+            this.setData(needReset);
+        }
         this.feedback = null;
     },
 
     // 单次 setData 只提交展示字段，不把整个状态对象塞进视图层（E-02）。
+    resolvePetCoverAvatar(pet) {
+        if (!pet) return '';
+        if (!this.characterCoverById && typeof this.readCachedCovers === 'function') {
+            this.characterCoverById = this.readCachedCovers();
+        }
+        const ids = [pet.characterId, pet.diaryCharacterId].filter(Boolean);
+        for (const id of ids) {
+            if (this.characterCoverById && this.characterCoverById[id]) return this.characterCoverById[id];
+            const choice = (this.data.previewChoices || []).find(c => c.characterId === id);
+            if (choice && choice.avatar) return choice.avatar;
+        }
+        return '';
+    },
+
     refresh() {
         this.scheduleNestWarmup();
         const userId = store.status().userId || '';
@@ -880,6 +943,25 @@ Page(cloudUI.page({
         if (config.DEVICE_SANDBOX_TEST !== true) this.syncNestLoginPrompt();
         if (this.data.previewBird) {
             this.previewDiaryUser = userId;
+            const previewSnap = store.snapshot()?.data?.snapshot;
+            if (previewSnap) {
+                const pets = (previewSnap.pets || []).map(pet => {
+                    return {
+                        ...pet,
+                        avatar: this.resolvePetCoverAvatar(pet) || birdAvatar(pet.birdCode) || '',
+                        sparkLevel: pet.spark?.level ?? null,
+                        sparkLit: pet.spark?.status === 'ACTIVE',
+                    };
+                }).sort((a, b) => (b.sparkLevel ?? -1) - (a.sparkLevel ?? -1));
+                this.setData({
+                    hasBird: previewSnap.hasBird,
+                    pets,
+                    selectedPetId: previewSnap.petId,
+                    points: previewSnap.points,
+                    todayPoints: previewSnap.todayPoints,
+                    dailyLimit: previewSnap.dailyLimit,
+                });
+            }
             this.syncNestBindings(this.data.previewBird, this.data.previewBird.avatar);
             return;
         }
@@ -919,7 +1001,7 @@ Page(cloudUI.page({
             const polling = this.statusTimer !== null;
             this.clearTimers(); this.currentPetId = s.petId;
             this.birdGesture = null;
-            this.setData({ happy: false, feedFxId: 0, waterFxId: 0, birdOffsetX: 0, birdOffsetY: 0 });
+            this.setData({ happy: false, feedFxId: 0, waterFxId: 0, birdOffsetX: 0, birdOffsetY: 0, adoptedNeedHidden: false });
             if (polling && this.cloudVisible) this.statusTimer = setInterval(() => store.resume(), STATUS_REFRESH_MS);
         }
         this.currentBirdCode = code;
@@ -932,7 +1014,8 @@ Page(cloudUI.page({
         this.brandPetId = s.petId;
         this.brandRole = pet?.characterId;
         const packagedIdle = s.hasBird && !this.brandBundle && isOriole(code);
-        const avatar = this.brandBundle?.paths.normal || (s.hasBird ? birdAvatar(code) : ORIOLE_AVATAR);
+        const normalArt = this.brandBundle?.paths.normal || (s.hasBird ? birdAvatar(code) : ORIOLE_AVATAR);
+        const avatar = (s.hasBird && this.resolvePetCoverAvatar(pet)) || normalArt;
         this.syncNestBindings(pet, avatar);
         const stateSlot = { happy: 'normal', unwell: 'lonely' }[state.emotion] || state.emotion;
         const slot = feedback ? (feedback.art === ANGRY_ART ? 'angry' : 'happy') : stateSlot;
@@ -940,13 +1023,12 @@ Page(cloudUI.page({
             hasBird: s.hasBird,
             hideGrass: isOsmanthus(code),
             useFinalNestPoster: s.hasBird && isOsmanthus(code) &&
-                (!this.brandBundle || avatar.endsWith(OSMANTHUS_LEGACY_NORMAL)),
+                (!this.brandBundle || normalArt.endsWith(OSMANTHUS_LEGACY_NORMAL)),
             sparkDisplay: presentSpark(s, store.status()),
             pets: (s.pets || []).map(pet => {
-                const choice = (this.data.previewChoices || []).find(c => c.characterId && c.characterId === pet.characterId);
                 return {
                     ...pet,
-                    avatar: (pet.petId === s.petId && avatar) || birdAvatar(pet.birdCode) || (choice && choice.avatar) || '',
+                    avatar: this.resolvePetCoverAvatar(pet) || (pet.petId === s.petId && avatar) || birdAvatar(pet.birdCode) || '',
                     sparkLevel: pet.spark?.level ?? null,
                     sparkLit: pet.spark?.status === 'ACTIVE',
                 };
@@ -1104,6 +1186,12 @@ Page(cloudUI.page({
             this.playChirp();
             this.idle?.kick();
             if (result.data?.outcome !== 'SUCCEEDED' || !result.data.changed || result.data.replayed || result.data.pet?.petId !== petId) return;
+            if (this.adoptedNeedTimer) clearTimeout(this.adoptedNeedTimer);
+            this.setData({ adoptedNeedHidden: true });
+            this.adoptedNeedTimer = setTimeout(() => {
+                this.adoptedNeedTimer = null;
+                this.setData({ adoptedNeedHidden: false });
+            }, 2500);
             const pet = this.data.pets.find(item => item.petId === petId);
             await this.syncNestBindings(pet, this.data.avatar, true);
             const key = action === 'feed' ? 'bird-eat' : 'bird-drink';
@@ -1435,6 +1523,27 @@ Page(cloudUI.page({
 
     onNeed(event) {
         const key = event.currentTarget.dataset.key;
+        if (!this.data.hasBird || this.data.previewBird) {
+            if (key !== 'food' && key !== 'water') return;
+            const isFood = key === 'food';
+            if (isFood) this.triggerFeedFx();
+            else this.triggerWaterFx();
+            this.playChirp();
+            const clipKey = isFood ? 'bird-eat' : 'bird-drink';
+            if (this.cloudVisible && !this.data.corgiJob && !this.data.sheet && this.resolveClipUrl(clipKey, true)) {
+                this.recordBirdTouch(false);
+                this.showBirdClip(clipKey);
+            }
+            this.showToast(isFood ? '吃得香香的（免领养体验）' : '喝得饱饱的（免领养体验）');
+            if (this.previewNeedTimer) clearTimeout(this.previewNeedTimer);
+            const nextNeed = isFood ? 'water' : 'food';
+            this.setData({ previewNeedHidden: true });
+            this.previewNeedTimer = setTimeout(() => {
+                this.previewNeedTimer = null;
+                this.setData({ previewNeed: nextNeed, previewNeedHidden: false });
+            }, 3500);
+            return;
+        }
         if (!this.requireBird()) return;
         if (key === 'food' || key === 'water') {
             this.doCare(key === 'food' ? 'feed' : 'water', false);
@@ -1599,6 +1708,9 @@ Page(cloudUI.page({
     displayStepPoints(result) {
         const steps = result?.steps ?? null;
         const redeemed = result?.stepPointsRedeemed ?? 0;
+        if (typeof steps === 'number' && Number.isFinite(steps)) {
+            try { wx.setStorageSync('xcwh_last_werun_steps', { date: this.supplyDay(), steps }); } catch (_) {}
+        }
         this.setData({
             testSteps: steps,
             testStepPointsAvailable: result?.stepPointsAvailable ?? 0,

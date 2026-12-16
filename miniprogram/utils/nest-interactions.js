@@ -4,6 +4,7 @@ const { apiRoot } = require('./api-root');
 const codes = Object.freeze({
     'bird-awake': 'awake_idle', 'bird-doze': 'fall_asleep', 'bird-sleeping': 'sleep_idle',
     'bird-wake': 'wake_up', 'bird-eat': 'eat', 'bird-drink': 'drink',
+    'bird-angry': 'angry',
 });
 
 function mediaUrl(url) {

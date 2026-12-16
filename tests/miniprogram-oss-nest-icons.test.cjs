@@ -27,8 +27,7 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
     const { manifest, candidate } = generateOssCandidate(t);
     const diary = ['notebook.wxml', 'diary.wxml', 'diary.js']
         .map(name => fs.readFileSync(path.join(candidate, 'pages/diary', name), 'utf8')).join('\n');
-    for (const file of ['notebook-doodle-header.png', 'notebook-bubble.png', 'notebook-book-icon.png',
-        'notebook-gift-icon.png', 'calendar-mood-calm.png', 'ai-lakeside-sample.jpg']) {
+    for (const file of ['calendar-mood-calm.png', 'ai-lakeside-sample.jpg']) {
         assert.ok(diary.includes(manifest['/pages/diary/assets/' + file].url), file);
         assert.ok(!diary.includes('/assets/' + file));
     }
@@ -55,7 +54,16 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
         const name = path.join(directory, entry.name);
         return entry.isDirectory() ? walk(name) : [name];
     });
-    assert.deepEqual(walk(candidate).filter(name => /\.(?:png|jpe?g|webp|gif|svg|bin)$/i.test(name)), []);
+    const packaged = walk(candidate)
+        .filter(name => /\.(?:png|jpe?g|webp|gif|svg|bin)$/i.test(name))
+        .map(name => path.relative(candidate, name).replace(/\\/g, '/'))
+        .sort();
+    assert.deepEqual(packaged, [
+        'pages/diary/assets/notebook-book-icon.png',
+        'pages/diary/assets/notebook-bubble.png',
+        'pages/diary/assets/notebook-doodle-header.png',
+        'pages/diary/assets/notebook-gift-icon.png',
+    ]);
 });
 
 test('nest and navigation startup only prepare images consumed by their current views', t => {

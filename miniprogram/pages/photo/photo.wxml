@@ -198,6 +198,12 @@
                     <view class="draft-note">{{draftNote}}</view>
                     <view class="create-area">
                         <image class="generate-flower" src="/pages/photo/assets/flower.png" mode="aspectFit"></image>
+                        <view class="ai-generate {{aiGenerating || busy ? 'is-busy' : ''}}"
+                              role="button" aria-disabled="{{aiGenerating || busy}}"
+                              bindtap="onGenerateAiDoodle" hover-class="ui-hover">
+                            <text class="ai-generate-text">{{aiGenerating ? '✨ AI 正在画涂鸦合照…' : (uploaded ? '✨ AI 涂鸦合照' : '✨ 选照片生成 AI 涂鸦合照')}}</text>
+                        </view>
+                        <view wx:if="{{aiGenerating}}" class="ai-generate-hint">混元 AI 正在把小鸟融入照片并绘制手写涂鸦，约需 10–30 秒，请稍候…</view>
                         <view class="generate {{generateDisabled && !generateCanChoosePhoto && !generateCanManageAlbum ? 'is-disabled' : ''}}"
                               role="button" aria-disabled="{{generateDisabled && !generateCanChoosePhoto && !generateCanManageAlbum}}"
                               bindtap="onPrimaryAction" hover-class="ui-hover">
@@ -287,6 +293,7 @@
             <view wx:if="{{viewer.meta}}" class="viewer-meta">{{viewer.meta}}</view>
             <view wx:if="{{viewer.note}}" class="viewer-note">{{viewer.note}}</view>
             <view class="viewer-save {{viewerSavePending ? 'is-pending' : ''}}" catchtap="onSavePhoto">{{viewerSavePending === 'album' ? '正在保存…' : viewer.buttonText}}</view>
+            <view class="viewer-diary-btn {{viewer.inDiary ? 'is-added' : ''}}" catchtap="onViewerDiaryAction">{{viewer.inDiary ? '已加入今日小鸟日记 · 去看看 ›' : '加入今日小鸟日记'}}</view>
             <view class="viewer-hint">{{viewer.hint}}</view>
             <view class="viewer-other">
                 <view class="other-summary" catchtap="onOtherWays">{{viewer.otherOpen ? '▾' : '▸'}} 其他保存方式</view>

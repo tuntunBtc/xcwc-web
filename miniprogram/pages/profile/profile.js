@@ -210,6 +210,13 @@ Page(cloudUI.page({
                 balanceText: '变动后余额 ' + (item.balanceAfter != null ? item.balanceAfter : ''),
             };
         });
+        let ipCovers = {};
+        try {
+            const raw = wx.getStorageSync('xcwh_ip_covers_v1');
+            if (raw && typeof raw === 'object') ipCovers = raw;
+        } catch (_) {}
+        const petAvatar = pet => ipCovers[pet?.characterId] || ipCovers[pet?.diaryCharacterId] || birdAvatar(pet?.birdCode);
+        const currentPet = snapshot.pets.find(p => p.petId === snapshot.petId);
         this.setData({
             storageUnavailable: false,
             hasBird: !!snapshot.hasBird,
@@ -217,8 +224,8 @@ Page(cloudUI.page({
             displayName: snapshot.hasBird ? snapshot.nickname : '我的小伙伴',
             birdSubtitle: snapshot.hasBird ? '当前陪伴 · 云端存档' : '暂无云端宠物',
             birdCount: snapshot.pets.length,
-            pets: snapshot.pets.map(pet => ({ ...pet, avatar: birdAvatar(pet.birdCode) })), selectedPetId: snapshot.petId,
-            avatar: snapshot.hasBird ? birdAvatar(snapshot.birdCode) : ORIOLE_AVATAR,
+            pets: snapshot.pets.map(pet => ({ ...pet, avatar: petAvatar(pet) })), selectedPetId: snapshot.petId,
+            avatar: snapshot.hasBird ? (petAvatar(currentPet) || birdAvatar(snapshot.birdCode)) : ORIOLE_AVATAR,
             birdCode: snapshot.birdCode || '',
             points: snapshot.points,
             todayPoints: snapshot.todayPoints,

@@ -38,6 +38,27 @@ function isFootTap(artPath, idleFrame, rect, x, y) {
     return area.masks.some(mask => containsFootPixel(mask, pixelX, pixelY));
 }
 
+// 全屏 9:16 视频场景（object-fit: cover / aspectFill 居中裁切）的脚部热区：
+// 覆盖西湖小黄莺与桂花鸟待机帧双脚，并留出指尖触控余量，避开肚子与底部导航栏。
+const SCENE_FOOT_BOX = Object.freeze({ minU: 0.26, maxU: 0.74, minV: 0.73, maxV: 0.86 });
+
+function isSceneFootTap(x, y, layout) {
+    const rpxPerPixel = layout?.rpxPerPixel;
+    const sceneHeight = layout?.sceneHeight || layout?.viewportHeight;
+    if (![x, y, rpxPerPixel, sceneHeight].every(Number.isFinite) || rpxPerPixel <= 0 || sceneHeight <= 0) {
+        return false;
+    }
+    const scale = Math.max(750 / 1080, sceneHeight / 1920);
+    const drawnW = 1080 * scale;
+    const drawnH = 1920 * scale;
+    const offsetX = (750 - drawnW) / 2;
+    const offsetY = (sceneHeight - drawnH) / 2;
+    const u = (x * rpxPerPixel - offsetX) / drawnW;
+    const v = (y * rpxPerPixel - offsetY) / drawnH;
+    return u >= SCENE_FOOT_BOX.minU && u <= SCENE_FOOT_BOX.maxU &&
+        v >= SCENE_FOOT_BOX.minV && v <= SCENE_FOOT_BOX.maxV;
+}
+
 // These masks describe the bundled atlas and identical published copies, frame for frame.
 const idleAtlasHash = '5537383d5cf6bc8e0bc218bd611e9211451ab567dee3c61494b996e703e56716';
-module.exports = { isFootTap, idleAtlasHash };
+module.exports = { isFootTap, isSceneFootTap, SCENE_FOOT_BOX, idleAtlasHash };

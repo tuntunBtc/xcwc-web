@@ -48,10 +48,13 @@
       <view id="notebook-paper" class="folio-sheet {{paperFold.step ? 'folio-paper-lifted' : ''}}"
         style="{{paperFold.tug ? 'transform:translateX(' + paperFold.tug + 'px);' : ''}}"
         bindtouchstart="paperStart" bindtouchmove="paperMove" bindtouchend="paperEnd" bindtouchcancel="paperCancel" bindtap="editPaper">
-        <view class="folio-date-head"><text>{{paperDate}}</text></view>
+        <view class="folio-date-head">
+          <text>{{paperDate}}</text>
+          <text wx:if="{{!ownerFace && !paperEditing && travelLifestyle && travelLifestyle.badge}}" class="folio-lifestyle-badge tier-{{travelLifestyle.tier}}">{{travelLifestyle.badge}}</text>
+        </view>
         <image class="folio-doodle" src="./assets/notebook-doodle-header.png" mode="aspectFit" aria-hidden="true" />
         <view class="folio-lines">
-          <image wx:if="{{!ownerFace && !paperEditing && record && (record.photoUrl || record.imageUrl)}}" class="folio-travel-photo" src="{{record.photoUrl || record.imageUrl}}" mode="aspectFill" />
+          <image wx:if="{{!ownerFace && !paperEditing && ((record && (record.photoUrl || record.imageUrl)) || travelPhotoUrl)}}" class="folio-travel-photo" src="{{(record && (record.photoUrl || record.imageUrl)) || travelPhotoUrl}}" mode="aspectFill" catchtap="previewTravelPhoto" />
           <textarea wx:if="{{paperEditing}}" id="notebook-owner-input" class="folio-input" value="{{paperDraft}}" disabled="{{!!entryBusy}}" maxlength="5000"
             placeholder="随便写点什么吧" placeholder-class="folio-placeholder" focus="{{paperEditing}}" adjust-position="{{false}}" bindkeyboardheightchange="paperKeyboard" bindinput="onPaperInput" />
           <text wx:elif="{{ownerFace && ownerText}}" class="folio-prose">{{ownerText}}</text>
@@ -111,8 +114,9 @@
     </scroll-view>
 
     <view wx:if="{{characterDiary && !paperEditing}}" class="folio-ai-buttons">
-      <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '生成中…' : '写一句日记'}}</text></button>
-      <button wx:if="{{!ownerFace}}" id="generate-letter-reply" class="folio-ai-action" disabled="{{!!entryBusy || !record || dayLoading || !!dayError}}" bindtap="chooseLetterReply"><text class="folio-ai-pill">{{entryBusy === 'reply' ? '回复中…' : '回复留言'}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '生成中…' : '写一句日记'}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-travel-photo" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateTravelPhoto"><text class="folio-ai-pill">{{travelPhotoBusy ? '寄照中…' : (record && record.photoUrl ? '重拍旅行照' : '寄张旅行照')}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-letter-reply" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="chooseLetterReply"><text class="folio-ai-pill">{{entryBusy === 'reply' ? '回复中…' : '回复留言'}}</text></button>
       <button wx:else id="generate-owner-message" class="folio-ai-action" disabled="{{!ownerText || !!entryBusy || dayLoading || !!dayError}}" bindtap="generateOwnerMessage"><text class="folio-ai-pill">{{entryBusy === 'owner_message' ? '生成中…' : '给我留言'}}</text></button>
     </view>
 

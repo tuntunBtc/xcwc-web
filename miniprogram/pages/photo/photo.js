@@ -7,6 +7,8 @@ const store = require('../../utils/store');
 const cloudUI = require('../../utils/cloud-ui');
 const album = require('../../utils/photo-album');
 const model = require('../../utils/photo-model');
+const photoAi = require('../../utils/photo-ai-model');
+const diaryPhotoStore = require('../../utils/diary-photo-store');
 const safeArea = require('../../utils/safe-area');
 
 const { isOsmanthus } = require('../../utils/bird-preview-art');
@@ -119,6 +121,7 @@ Page(cloudUI.page({
         generateDisabled: true,
         generateCanChoosePhoto: false,
         generateCanManageAlbum: false,
+        aiGenerating: false,
         downloadDisabled: true,
         draftNote: '切换页面会保留当前编辑内容；关闭小程序后不保留。',
         albumTotal: 0,
@@ -250,6 +253,7 @@ Page(cloudUI.page({
     clearTimers() {
         if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = null; }
         if (this.frameTimer) { clearTimeout(this.frameTimer); this.frameTimer = null; }
+        this.stopAiShutterLoop();
     },
 
     noop() {},
@@ -315,7 +319,7 @@ Page(cloudUI.page({
             this.ready = false;
             return;
         }
-        const birds = snap.pets.map(p => ({ id: p.petId, name: p.nickname, adopted: true, osmanthus: isOsmanthus(p.birdCode) }));
+        const birds = snap.pets.map(p => ({ id: p.petId, name: p.nickname, adopted: true, osmanthus: isOsmanthus(p.birdCode), characterId: p.diaryCharacterId || p.characterId || '' }));
         for (let i = 0; i < LOCKED_BIRDS.length; i += 1) birds.push(LOCKED_BIRDS[i]);
         this.birds = birds;
         const owned = birds.filter(function (bird) { return bird.adopted && !bird.osmanthus; });
@@ -1043,6 +1047,28 @@ Page(cloudUI.page({
         } catch (error) { /* 音频不可用时主流程继续 */ }
     },
 
+    startAiShutterLoop() {
+        this.stopAiShutterLoop();
+        this.playShutter();
+        this.aiShutterTimer = setInterval(() => {
+            if (this.unloaded || !this.data.aiGenerating) {
+                this.stopAiShutterLoop();
+                return;
+            }
+            this.playShutter();
+        }, 2600);
+    },
+
+    stopAiShutterLoop() {
+        if (this.aiShutterTimer) {
+            clearInterval(this.aiShutterTimer);
+            this.aiShutterTimer = null;
+        }
+        if (this.audio) {
+            try { this.audio.stop(); } catch (error) { /* ignore */ }
+        }
+    },
+
     async onDownload() {
         if (this.data.downloadDisabled || this.busy || this.readingPhoto) return;
         this.busy = true;
@@ -1061,6 +1087,100 @@ Page(cloudUI.page({
         } finally {
             this.busy = false;
             if (!this.unloaded) this.syncGenerate();
+        }
+    },
+
+    resolveAiBird() {
+        const selectedBird = (this.birds || []).find(b => this.selected.indexOf(b.id) >= 0);
+        if (selectedBird) return selectedBird;
+        const adoptedBird = (this.birds || []).find(b => b.adopted);
+        if (adoptedBird) return adoptedBird;
+        return { id: 'catalog:guihua', name: '桂花鸟', osmanthus: true, characterId: '8e70ab18e3505cf7b7f5eab41c17c8f8' };
+    },
+
+    syncPhotoToDiary(imageUrl, bird, source = 'ai_doodle') {
+        const snap = store.snapshot()?.data?.snapshot;
+        const account = snap?.userId || store.status()?.userId || '';
+        const target = bird || this.resolveAiBird();
+        const birdIds = [target?.characterId, target?.id].filter(Boolean);
+        if (!account || !imageUrl || !birdIds.length) return false;
+        return diaryPhotoStore.saveDiaryPhoto(wx, {
+            account,
+            birdIds,
+            date: diaryPhotoStore.todayBeijing(),
+            url: imageUrl,
+            source,
+        });
+    },
+
+    async onGenerateAiDoodle() {
+        if (this.data.aiGenerating || this.busy || this.readingPhoto) return;
+        if (!this.uploaded || !this.photoPath) {
+            this.onChoosePhoto();
+            return;
+        }
+        const generation = store.getExperienceGeneration();
+        const bird = this.resolveAiBird();
+        const label = String(this.data.location || '').trim() || 'AI 涂鸦打卡';
+        this.busy = true;
+        this.setData({ aiGenerating: true });
+        this.startAiShutterLoop();
+        try {
+            const aiResult = await photoAi.generateDoodleCheckin(wx, {
+                photoPath: this.photoPath,
+                photoWidth: this.photoInfo ? this.photoInfo.width : 0,
+                photoHeight: this.photoInfo ? this.photoInfo.height : 0,
+                bird,
+            });
+            if (this.unloaded || generation !== store.getExperienceGeneration()) return;
+            let savedImage = aiResult.localPath;
+            let note = '✨ AI 涂鸦合照 · 可保存到系统相册';
+            if (!aiResult.isRemote) {
+                try {
+                    const digest = await album.digestOf(this.photoPath);
+                    const outputHash = await album.digestOf(aiResult.localPath);
+                    const saved = await album.create({
+                        id: album.requestId(),
+                        imagePath: aiResult.localPath,
+                        originalPath: this.photoPath,
+                        digest,
+                        outputHash,
+                        birdIds: [bird.id],
+                        styleId: 'ai-doodle',
+                        label,
+                        createdAt: Date.now(),
+                    }, store);
+                    if (!this.unloaded && saved && !saved.error && saved.item) {
+                        savedImage = saved.item.image;
+                        note = '✨ AI 涂鸦合照 · 已收藏到打卡相册';
+                        this.loadAlbum();
+                    }
+                } catch { /* 本地相册满或不可用时仍可直接大图预览并保存到系统相册 */ }
+            }
+            if (this.unloaded || generation !== store.getExperienceGeneration()) return;
+            const inDiary = this.syncPhotoToDiary(savedImage, bird, 'ai_doodle');
+            if (inDiary) {
+                note = '✨ AI 涂鸦合照 · 已加入今天的小鸟日记';
+            }
+            this.openViewer(savedImage, {
+                label,
+                createdAt: Date.now(),
+                note,
+                bird,
+                inDiary,
+            });
+            this.showToast(inDiary ? '已生成并加入今天的小鸟日记 ✨' : 'AI 涂鸦合照生成成功 ✨');
+        } catch (error) {
+            if (!this.unloaded) {
+                this.showToast(error?.message || 'AI 涂鸦合照生成失败，请稍后重试');
+            }
+        } finally {
+            this.stopAiShutterLoop();
+            this.busy = false;
+            if (!this.unloaded) {
+                this.setData({ aiGenerating: false });
+                this.syncGenerate();
+            }
         }
     },
 
@@ -1144,6 +1264,7 @@ Page(cloudUI.page({
         const label = (details && details.label) || '';
         const time = details && details.createdAt ? model.formatDateTime(details.createdAt) : '';
         this.viewerSession = {};
+        this.viewerBird = (details && details.bird) || null;
         this.setData({
             viewer: {
                 image: path,
@@ -1152,8 +1273,36 @@ Page(cloudUI.page({
                 buttonText: '保存到手机相册',
                 hint: canSave ? ALBUM_SAVE_HINT : LONG_PRESS_SAVE,
                 otherOpen: false,
+                inDiary: Boolean(details && details.inDiary),
             },
         });
+    },
+
+    onViewerDiaryAction() {
+        const viewer = this.data.viewer;
+        if (!viewer || !viewer.image || this.unloaded) return;
+        const bird = this.viewerBird || this.resolveAiBird();
+        if (!viewer.inDiary) {
+            const saved = this.syncPhotoToDiary(viewer.image, bird, 'checkin_photo');
+            if (!saved) {
+                this.showToast('请先在小窝登录微信后再加入小鸟日记');
+                return;
+            }
+            this.setData({
+                'viewer.inDiary': true,
+                'viewer.note': '✨ 已加入今天的小鸟日记',
+            });
+            this.showToast('已加入今天的小鸟日记 ✨');
+            return;
+        }
+        const params = ['date=' + encodeURIComponent(diaryPhotoStore.todayBeijing())];
+        if (bird?.characterId && /^[a-f0-9]{32}$/.test(bird.characterId)) {
+            params.push('characterId=' + encodeURIComponent(bird.characterId));
+            if (bird.name) params.push('birdName=' + encodeURIComponent(bird.name));
+            if (bird.id && /^[a-f0-9]{32}$/.test(bird.id)) params.push('petId=' + encodeURIComponent(bird.id));
+        }
+        this.onCloseViewer();
+        wx.navigateTo({ url: '/pages/diary/diary?' + params.join('&') });
     },
 
     onCloseViewer() {
@@ -1199,6 +1348,37 @@ Page(cloudUI.page({
     saveToAlbum(path) {
         if (typeof wx.saveImageToPhotosAlbum !== 'function') {
             this.showToast(LONG_PRESS_SAVE);
+            return;
+        }
+        if (/^https?:\/\//i.test(String(path || ''))) {
+            const openRemotePreview = () => {
+                if (typeof wx.previewImage === 'function') {
+                    wx.previewImage({
+                        current: path,
+                        urls: [path],
+                        success: () => this.showToast('请点击右下角下载或长按保存到相册'),
+                        fail: () => this.showToast('请长按合照保存到手机相册'),
+                    });
+                } else {
+                    this.showToast('请长按合照保存到手机相册');
+                }
+            };
+            if (typeof wx.downloadFile !== 'function') {
+                openRemotePreview();
+                return;
+            }
+            wx.downloadFile({
+                url: path,
+                timeout: 20000,
+                success: (res) => {
+                    if (res && res.statusCode === 200 && res.tempFilePath) {
+                        this.saveToAlbum(res.tempFilePath);
+                    } else {
+                        openRemotePreview();
+                    }
+                },
+                fail: () => openRemotePreview(),
+            });
             return;
         }
         this.requestViewerSave('album', wx.saveImageToPhotosAlbum, {

@@ -3,9 +3,9 @@
 const RESOURCE_APP = 'wx7e9b75e352f0ef30';
 const TEST_APP = 'wx4f4b2df4a761b88d';
 const ENV_ID = 'xinchengip-bird-d6f99zpce3f1e51d';
-// This environment currently has its Growth Plan text model in the legacy group.
-const MODEL_GROUP = 'hunyuan-v3';
-const MODEL = 'hy3';
+// Migrated from legacy hunyuan-v3/hy3 (sunset 2026-12-30) to cloudbase/hy4-flash.
+const MODEL_GROUP = 'cloudbase';
+const MODEL = 'hy4-flash';
 function failure(code, message) {
     return Object.assign(new Error(message), { code });
 }
