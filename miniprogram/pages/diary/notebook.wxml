@@ -50,15 +50,26 @@
         bindtouchstart="paperStart" bindtouchmove="paperMove" bindtouchend="paperEnd" bindtouchcancel="paperCancel" bindtap="editPaper">
         <view class="folio-date-head">
           <text>{{paperDate}}</text>
-          <text wx:if="{{!ownerFace && !paperEditing && travelLifestyle && travelLifestyle.badge}}" class="folio-lifestyle-badge tier-{{travelLifestyle.tier}}">{{travelLifestyle.badge}}</text>
+          <text wx:if="{{!ownerFace && !paperEditing && isToday && travelLifestyle && travelLifestyle.badge}}" class="folio-lifestyle-badge tier-{{travelLifestyle.tier}}">{{travelLifestyle.badge}}</text>
         </view>
         <image class="folio-doodle" src="./assets/notebook-doodle-header.png" mode="aspectFit" aria-hidden="true" />
         <view class="folio-lines">
-          <image wx:if="{{!ownerFace && !paperEditing && ((record && (record.photoUrl || record.imageUrl)) || travelPhotoUrl)}}" class="folio-travel-photo" src="{{(record && (record.photoUrl || record.imageUrl)) || travelPhotoUrl}}" mode="aspectFill" catchtap="previewTravelPhoto" />
           <textarea wx:if="{{paperEditing}}" id="notebook-owner-input" class="folio-input" value="{{paperDraft}}" disabled="{{!!entryBusy}}" maxlength="5000"
             placeholder="随便写点什么吧" placeholder-class="folio-placeholder" focus="{{paperEditing}}" adjust-position="{{false}}" bindkeyboardheightchange="paperKeyboard" bindinput="onPaperInput" />
           <text wx:elif="{{ownerFace && ownerText}}" class="folio-prose">{{ownerText}}</text>
-          <text wx:elif="{{!ownerFace && record.text}}" class="folio-prose">{{record.text}}</text>
+          <scroll-view wx:elif="{{!ownerFace && diaryBlocks.length}}" scroll-y enhanced show-scrollbar="{{false}}" class="folio-rich-scroll">
+            <view class="folio-prose folio-rich-body">
+              <block wx:for="{{diaryBlocks}}" wx:key="key">
+                <view wx:if="{{item.type === 'text'}}" class="folio-rich-para">
+                  <text wx:for="{{item.spans}}" wx:for-item="span" wx:key="index" class="folio-prose-span {{span.bold ? 'is-bold' : ''}} {{span.highlight ? 'is-highlight' : ''}}">{{span.text}}</text>
+                </view>
+                <view wx:elif="{{item.type === 'image'}}" class="folio-rich-figure" data-url="{{item.url}}" catchtap="previewTravelPhoto">
+                  <image class="folio-travel-photo" src="{{item.url}}" mode="widthFix" bindload="onRichImageLoad" />
+                  <text wx:if="{{item.caption}}" class="folio-rich-caption">{{item.caption}}</text>
+                </view>
+              </block>
+            </view>
+          </scroll-view>
           <view wx:else class="folio-empty">
             <text wx:if="{{!signedIn}}">回到小窝登录微信，就能打开你的小鸟日记。</text>
             <text wx:elif="{{!birdName}}">有了小鸟后，就能在这里写日记。</text>
@@ -115,7 +126,7 @@
 
     <view wx:if="{{characterDiary && !paperEditing}}" class="folio-ai-buttons">
       <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '生成中…' : '写一句日记'}}</text></button>
-      <button wx:if="{{!ownerFace}}" id="generate-travel-photo" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateTravelPhoto"><text class="folio-ai-pill">{{travelPhotoBusy ? '寄照中…' : (record && record.photoUrl ? '重拍旅行照' : '寄张旅行照')}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-travel-photo" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateTravelPhoto"><text class="folio-ai-pill">{{travelPhotoBusy ? '寄照中…' : (hasTravelPostcard ? '重拍旅行照' : '寄张旅行照')}}</text></button>
       <button wx:if="{{!ownerFace}}" id="generate-letter-reply" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="chooseLetterReply"><text class="folio-ai-pill">{{entryBusy === 'reply' ? '回复中…' : '回复留言'}}</text></button>
       <button wx:else id="generate-owner-message" class="folio-ai-action" disabled="{{!ownerText || !!entryBusy || dayLoading || !!dayError}}" bindtap="generateOwnerMessage"><text class="folio-ai-pill">{{entryBusy === 'owner_message' ? '生成中…' : '给我留言'}}</text></button>
     </view>
@@ -144,7 +155,24 @@
         <button wx:if="{{paperPanel === 'compose' && record}}" id="notebook-send" disabled="{{!noteReady || sendingNote || !canSendNote || !!entryBusy}}" loading="{{sendingNote}}" bindtap="onSendLetter">好了</button>
       </view>
       <scroll-view scroll-y class="folio-panel-body" enhanced show-scrollbar="{{false}}">
-        <block wx:if="{{paperPanel === 'full'}}"><view class="folio-panel-date">{{paperDate}}</view><view wx:if="{{characterDiary && !ownerFace}}" class="ai-gen-inline">AI生成</view><text class="folio-body-copy" selectable>{{ownerFace ? ownerText : record.text}}</text></block>
+        <block wx:if="{{paperPanel === 'full'}}">
+          <view class="folio-panel-date">{{paperDate}}</view>
+          <view wx:if="{{characterDiary && !ownerFace}}" class="ai-gen-inline">AI生成</view>
+          <block wx:if="{{!ownerFace && diaryBlocks.length}}">
+            <view class="folio-rich-body is-full">
+              <block wx:for="{{diaryBlocks}}" wx:key="key">
+                <view wx:if="{{item.type === 'text'}}" class="folio-rich-para">
+                  <text wx:for="{{item.spans}}" wx:for-item="span" wx:key="index" class="folio-body-span {{span.bold ? 'is-bold' : ''}} {{span.highlight ? 'is-highlight' : ''}}" selectable>{{span.text}}</text>
+                </view>
+                <view wx:elif="{{item.type === 'image'}}" class="folio-rich-figure is-full" data-url="{{item.url}}" catchtap="previewTravelPhoto">
+                  <image class="folio-travel-photo" src="{{item.url}}" mode="widthFix" />
+                  <text wx:if="{{item.caption}}" class="folio-rich-caption">{{item.caption}}</text>
+                </view>
+              </block>
+            </view>
+          </block>
+          <text wx:else class="folio-body-copy" selectable>{{ownerFace ? ownerText : record.text}}</text>
+        </block>
         <block wx:elif="{{paperPanel === 'read'}}">
           <view class="folio-panel-date">{{paperDate}}</view>
           <block wx:if="{{characterDiary}}">

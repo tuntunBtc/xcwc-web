@@ -936,7 +936,7 @@ Page(cloudUI.page({
     refresh() {
         this.scheduleNestWarmup();
         const userId = store.status().userId || '';
-        if (this.data.previewBird && this.previewDiaryUser && this.previewDiaryUser !== userId) {
+        if (this.data.previewBird && userId && this.previewDiaryUser !== userId) {
             this.setData({ previewBird: null });
         }
         this.syncDiaryBadge();
@@ -1709,7 +1709,7 @@ Page(cloudUI.page({
         const steps = result?.steps ?? null;
         const redeemed = result?.stepPointsRedeemed ?? 0;
         if (typeof steps === 'number' && Number.isFinite(steps)) {
-            try { wx.setStorageSync('xcwh_last_werun_steps', { date: this.supplyDay(), steps }); } catch (_) {}
+            try { wx.setStorageSync('xcwh_last_werun_steps', { date: this.supplyDay(), steps, userId: store.status()?.userId || '' }); } catch (_) {}
         }
         this.setData({
             testSteps: steps,

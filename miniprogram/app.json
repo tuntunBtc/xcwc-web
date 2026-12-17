@@ -12,6 +12,7 @@
     { "root": "pages/adopt", "pages": ["adopt"] },
     { "root": "pages/photo", "pages": ["photo"] },
     { "root": "pages/wardrobe", "pages": ["wardrobe"] },
+    { "root": "pages/travel", "pages": ["supply", "souvenirs", "activities", "settings"] },
     { "root": "media/nest-idle", "name": "nest-idle-media", "pages": ["anchor"] },
     { "root": "media/collection", "name": "collection-media", "pages": ["anchor"] }
   ],

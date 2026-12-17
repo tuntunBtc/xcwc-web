@@ -88,7 +88,7 @@
             <text wx:if="{{actionNote}}" class="action-note">{{actionNote}}</text>
         </view>
         <view class="footer" style="padding-bottom: {{bottomInset}}px;">
-            <view wx:if="{{showBackLink || (notice && noticeKind === 'error')}}" class="back-link" bindtap="handleBack">
+            <view class="back-link" bindtap="handleBack">
                 <text>{{showBackLink ? '返回上一页' : '回小窝'}}</text>
             </view>
         </view>

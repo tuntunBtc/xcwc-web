@@ -10,6 +10,17 @@ const IMAGE_MODEL = 'hy-image-v3.5-preview';
 const IMAGE_MODEL_PATH = 'cloudbase/wand/hunyuan-image/v35-generation';
 const IMAGE_EXTRACT_PATH = 'choices.0.delta.image';
 const IMAGE_FOOTNOTE = '小鸟旅行日记 · AI';
+const AI_REQUEST_TIMEOUT_MS = 55000;
+
+function withTimeout(promise, ms, timeoutError) {
+    let timer = null;
+    return Promise.race([
+        promise.finally(() => { if (timer) clearTimeout(timer); }),
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(timeoutError), ms);
+        }),
+    ]);
+}
 
 const BIRD_REF_URLS = Object.freeze({
     osmanthus: 'https://assets.xinchengip.com/mini/media/9a5b1b6530b2ed1868224cda06d88f2b88275e8ac0df0ff5dc546f9390f04edb.webp',
@@ -240,7 +251,7 @@ async function generateDoodleCheckin(platform, options) {
         if (typeof model?.generateText !== 'function') {
             throw failure('AI_SDK', '当前微信基础库不支持 AI 生图（需 ≥ 3.17.4），请升级微信后重试。');
         }
-        res = await model.generateText({
+        res = await withTimeout(model.generateText({
             model: IMAGE_MODEL,
             size,
             footnote: IMAGE_FOOTNOTE,
@@ -253,7 +264,7 @@ async function generateDoodleCheckin(platform, options) {
                     { type: 'text', text: prompt },
                 ],
             }],
-        });
+        }), AI_REQUEST_TIMEOUT_MS, failure('AI_TIMEOUT', 'AI 画得太认真超时了，请稍后重试。'));
     } catch (error) {
         if (error?.code && String(error.code).startsWith('AI_')) throw error;
         throw providerFailure(error);
@@ -328,7 +339,7 @@ async function generateTravelPostcard(platform, options) {
         if (typeof model?.generateText !== 'function') {
             throw failure('AI_SDK', '当前微信基础库不支持 AI 生图（需 ≥ 3.17.4），请升级微信后重试。');
         }
-        res = await model.generateText({
+        res = await withTimeout(model.generateText({
             model: IMAGE_MODEL,
             size: '960x1280',
             footnote: IMAGE_FOOTNOTE,
@@ -340,7 +351,7 @@ async function generateTravelPostcard(platform, options) {
                     { type: 'text', text: prompt },
                 ],
             }],
-        });
+        }), AI_REQUEST_TIMEOUT_MS, failure('AI_TIMEOUT', 'AI 旅行照生成超时了，请稍后重试。'));
     } catch (error) {
         if (error?.code && String(error.code).startsWith('AI_')) throw error;
         throw providerFailure(error);

@@ -63,13 +63,13 @@
                         <view wx:for="{{birds}}" wx:key="id" class="bird-card {{item.selected ? 'selected' : ''}} {{item.adopted ? '' : 'locked'}}"
                               data-id="{{item.id}}" bindtap="onBirdTap" hover-class="ui-hover">
                             <view class="bird-portrait">
-                                <image src="{{item.osmanthus ? '/assets/nest/osmanthus-preview.webp' : '/pages/photo/assets/bird.webp'}}" mode="aspectFit"></image>
+                                <image src="{{item.avatar}}" mode="aspectFit"></image>
                                 <view class="bird-badge">
                                     <image src="{{item.adopted ? '/pages/photo/assets/icon-check.png' : '/pages/photo/assets/icon-lock.png'}}" mode="aspectFit"></image>
                                 </view>
                             </view>
                             <text class="bird-name">{{item.name}}</text>
-                            <text class="bird-state">{{item.adopted ? (item.osmanthus ? '合照素材准备中' : '已领取') : '未领取'}}</text>
+                            <text class="bird-state">{{item.adopted ? '已领取' : '未领取'}}</text>
                         </view>
                     </scroll-view>
                     <view wx:else class="bird-empty">
@@ -105,7 +105,7 @@
                                 <view wx:if="{{uploaded}}" class="replace">更换照片 ↻</view>
                             </view>
                             <view class="upload-formats">手机照片 / JPG / PNG / WEBP</view>
-                            <view class="upload-note">最大 15 MB · 照片在本机处理，不上传云端</view>
+                            <view class="upload-note">最大 15 MB · 普通合照本机处理；AI 涂鸦合照会上传至腾讯云端 AI 生成</view>
                         </view>
                         <view class="style-section">
                             <view class="step-title"><text class="step-no">2</text><text>选择风格</text><text class="step-optional">可选</text></view>

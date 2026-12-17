@@ -2,6 +2,7 @@
 
 const ai = require('../../utils/diary-ai');
 const photoAi = require('../../utils/photo-ai-model');
+const diaryPhotoStore = require('../../utils/diary-photo-store');
 const store = require('../../utils/store');
 
 const generation = {
@@ -32,7 +33,18 @@ async function write(page, kind, letterId) {
         if (!source) return;
         fields.ownerRevision = kind === 'owner_text' ? page.editRevision : record.ownerRevision;
     } else if (kind === 'bird_line') {
-        source = record.activities.map(item => item.text).filter(Boolean).join('\n');
+        const lines = record.activities.map(item => item.text).filter(Boolean);
+        const dayPhotos = typeof page.readTravelPhotosCache === 'function'
+            ? page.readTravelPhotosCache(account, day.petId, day.date)
+            : [];
+        const checkins = dayPhotos.filter(p => p && (p.source === 'ai_doodle' || p.source === 'checkin_photo'));
+        if (checkins.length) {
+            const labels = Array.from(new Set(checkins.map(p => p.caption).filter(Boolean)));
+            lines.push(labels.length
+                ? `今天和主人一起拍了打卡合照（${labels.join('、')}）`
+                : '今天和主人一起拍了打卡合照');
+        }
+        source = lines.join('\n');
     } else return;
     const key = JSON.stringify([account, day.key, fields, source]);
     const attempt = {};
@@ -122,10 +134,16 @@ async function generateTravelPhoto(page) {
             diaryText,
         });
         if (!page.diaryVisible || page.diary?.accountId !== account || page.dayLoad?.key !== day.key) return;
-        const url = result.localPath || result.remoteUrl;
+        const rawUrl = result.localPath || result.remoteUrl;
+        const url = typeof diaryPhotoStore?.persistDiaryPhotoFile === 'function'
+            ? await diaryPhotoStore.persistDiaryPhotoFile(page.paperWx, rawUrl)
+            : rawUrl;
+        if (!page.diaryVisible || page.diary?.accountId !== account || page.dayLoad?.key !== day.key) return;
         if (typeof page.saveTravelPhotoCache === 'function') {
             page.saveTravelPhotoCache(account, day.petId, day.date, {
                 url,
+                source: 'travel_postcard',
+                caption: lifestyle?.badge || '',
                 tier: lifestyle?.tier || 'cozy',
                 badge: lifestyle?.badge || '',
             });
@@ -134,6 +152,7 @@ async function generateTravelPhoto(page) {
             travelPhotoUrl: url,
             'record.photoUrl': url,
         });
+        if (typeof page.renderCalendar === 'function') page.renderCalendar();
     } catch (error) {
         if (page.diaryVisible && page.diary?.accountId === account && page.dayLoad?.key === day.key) {
             page.setData({ entryFeedback: error?.message || '旅行照生成失败，请稍后重试。' });

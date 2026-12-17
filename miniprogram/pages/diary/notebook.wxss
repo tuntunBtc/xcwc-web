@@ -89,8 +89,38 @@
     repeating-linear-gradient(to bottom,#fffdf8 0,#fffdf8 calc(var(--rule) - 2rpx),transparent calc(var(--rule) - 2rpx),transparent var(--rule)),
     repeating-linear-gradient(to right,#e6dac8 0,#e6dac8 12rpx,#fffdf8 12rpx,#fffdf8 24rpx);
 }
+.folio-rich-scroll {
+  width:100%; height:100%;
+}
+.folio-rich-body {
+  padding-bottom:72rpx;
+}
+.folio-rich-para {
+  margin-bottom:12rpx;
+}
+.folio-prose-span.is-bold, .folio-body-span.is-bold {
+  font-weight:700; color:#7c6352;
+}
+.folio-prose-span.is-highlight, .folio-body-span.is-highlight {
+  background:rgba(246, 217, 138, 0.45); border-radius:6rpx; padding:0 4rpx;
+}
+.folio-body-span {
+  white-space:pre-wrap; word-break:break-word; font-size:35rpx; line-height:1.68;
+  font-family:DiaryHand,NotebookHand,"Kaiti SC",STKaiti,KaiTi,serif; letter-spacing:1.6rpx; color:#b29d93;
+}
+.folio-rich-figure {
+  margin:14rpx 0 20rpx; padding:12rpx; border-radius:14rpx;
+  background:#fff; border:1rpx solid #ece2d1; box-shadow:0 4rpx 14rpx rgba(132, 108, 76, 0.1);
+}
+.folio-rich-figure.is-full {
+  margin:18rpx 0 24rpx; padding:14rpx;
+}
 .folio-travel-photo {
-  display:block; width:100%; height:300rpx; margin:6rpx 0 18rpx; border-radius:10rpx;
+  display:block; width:100%; border-radius:10rpx;
+}
+.folio-rich-caption {
+  display:block; margin-top:10rpx; text-align:center;
+  font:500 22rpx/1.4 system-ui,-apple-system,"PingFang SC",sans-serif; color:#9e8b76; letter-spacing:0;
 }
 .folio-lines text, .folio-input {
   font-family:DiaryHand,NotebookHand,"Kaiti SC",STKaiti,KaiTi,serif; font-size:35rpx; line-height:var(--rule); letter-spacing:2rpx;

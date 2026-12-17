@@ -7,6 +7,7 @@ const { evaluateTravelLifestyle, TIERS } = require('../miniprogram/utils/travel-
 const diaryAi = require('../miniprogram/utils/diary-ai');
 const photoAiModel = require('../miniprogram/utils/photo-ai-model');
 const diaryPhotoStore = require('../miniprogram/utils/diary-photo-store');
+const diaryRich = require('../miniprogram/utils/diary-rich');
 
 function makeAccountInfo() {
     return { miniProgram: { appId: 'wx7e9b75e352f0ef30', envVersion: 'develop' } };
@@ -170,4 +171,53 @@ test('diary-photo-store saves AI check-in photo under both characterId and petId
         diaryPhotoStore.readDiaryPhoto(fakeWx, { account: 'user-2', petId: 'pet-1', date: '2026-12-16' }),
         null,
     );
+});
+
+test('diary-rich interleaves text -> photo -> text and parses bold/highlight spans', () => {
+    const blocks = diaryRich.buildDiaryBlocks(
+        '今天去了**湖边划船**，雾气像棉花糖一样。\n晚上回到小窝==超满足==！',
+        [{ url: 'https://cdn.example.com/boat.jpg', caption: 'AI 涂鸦打卡' }],
+    );
+    assert.deepEqual(blocks.map(b => b.type), ['text', 'image', 'text']);
+    assert.equal(blocks[1].url, 'https://cdn.example.com/boat.jpg');
+    assert.equal(blocks[1].caption, 'AI 涂鸦打卡');
+    assert.equal(blocks[0].spans.some(s => s.bold && s.text === '湖边划船'), true);
+    assert.equal(blocks[2].spans.some(s => s.highlight && s.text === '超满足'), true);
+
+    const singlePara = diaryRich.buildDiaryBlocks(
+        '清晨的湖面飘着薄雾，我和主人一起出发啦！小船划过水面留下了一片宁静。',
+        [{ url: 'https://cdn.example.com/boat2.jpg' }],
+    );
+    assert.deepEqual(singlePara.map(b => b.type), ['text', 'image', 'text']);
+});
+
+test('diary-photo-store persists temp files and removes deleted album photos', async () => {
+    const store = new Map();
+    const fakeWx = {
+        env: { USER_DATA_PATH: 'wxfile://usr' },
+        getStorageSync: k => store.get(k),
+        setStorageSync: (k, v) => store.set(k, v),
+        getFileSystemManager: () => ({
+            saveFile({ tempFilePath, success }) {
+                success({ savedFilePath: 'wxfile://usr/saved-' + tempFilePath.split('/').pop() });
+            },
+        }),
+    };
+    const savedPath = await diaryPhotoStore.persistDiaryPhotoFile(fakeWx, 'wxfile://tmp/postcard.jpg');
+    assert.equal(savedPath, 'wxfile://usr/saved-postcard.jpg');
+
+    diaryPhotoStore.saveDiaryPhoto(fakeWx, {
+        account: 'u1',
+        birdIds: ['char-1', 'pet-1'],
+        date: '2026-12-16',
+        url: savedPath,
+        source: 'ai_doodle',
+        caption: '西湖划船',
+    });
+    assert.equal(diaryPhotoStore.readDiaryPhotos(fakeWx, { account: 'u1', petId: 'char-1', date: '2026-12-16' }).length, 1);
+
+    const removed = diaryPhotoStore.removeDiaryPhotoByUrl(fakeWx, savedPath);
+    assert.equal(removed, true);
+    assert.equal(diaryPhotoStore.readDiaryPhotos(fakeWx, { account: 'u1', petId: 'char-1', date: '2026-12-16' }).length, 0);
+    assert.equal(diaryPhotoStore.readDiaryPhotos(fakeWx, { account: 'u1', petId: 'pet-1', date: '2026-12-16' }).length, 0);
 });

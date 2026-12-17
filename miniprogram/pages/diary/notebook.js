@@ -175,10 +175,11 @@ const methods = {
         const query = this.paperWx?.createSelectorQuery;
         if (!query || this.data.calendarOpen || this.data.paperEditing || this.data.paperFold) return;
         const value = this.data.ownerFace ? this.data.ownerText : this.data.record?.text;
-        const token = [this.data.ownerFace, this.data.paperWidth, this.data.paperHeight, value || ''].join('|');
+        const blocksCount = this.data.ownerFace ? 0 : (this.data.diaryBlocks?.length || 0);
+        const token = [this.data.ownerFace, this.data.paperWidth, this.data.paperHeight, value || '', blocksCount].join('|');
         if (token === this.measuredPaper) return;
         this.measuredPaper = token;
-        if (!value) { if (this.data.paperOverflow) this.setData({ paperOverflow: false }); return; }
+        if (!value && !blocksCount) { if (this.data.paperOverflow) this.setData({ paperOverflow: false }); return; }
         const measure = () => {
             if (this.measuredPaper !== token || !this.diaryVisible) return;
             const nodes = this.paperWx.createSelectorQuery().in(this);

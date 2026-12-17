@@ -1,0 +1,42 @@
+<view class="supply-page">
+  <view class="nav-bar" style="padding-top:{{navTop}}px;height:{{navHeight}}px;">
+    <view class="nav-back" bindtap="goBack">‹</view>
+    <text class="nav-title">旅行补给站</text>
+  </view>
+
+  <view class="intro-copy">
+    <text>小鸟会根据你当天的微信步数随机出发，步数越多，小鸟的物资越丰富，旅行生活会更舒适，收获也越多哟~</text>
+  </view>
+
+  <view class="energy-section">
+    <view class="energy-bar-shell">
+      <view class="energy-bar-fill" style="width:{{stepPercent}}%"></view>
+      <view class="energy-bolt">⚡</view>
+      <text class="energy-ratio">{{todaySteps}}/7000</text>
+    </view>
+    <view class="energy-meta-row">
+      <view>
+        <text class="energy-title">今日步数旅行能量值</text>
+        <text class="energy-sub">{{stepStatusText}}</text>
+      </view>
+      <view class="sync-btn" bindtap="syncSteps">{{syncing ? '同步中…' : (stepsSynced ? '刷新步数' : '同步微信步数')}}</view>
+    </view>
+    <view wx:if="{{todayStepsSpent > 0}}" class="spent-note">今日已寄爱心罐头消耗 {{todayStepsSpent}} 步，剩余可用 {{availableSteps}} 步</view>
+  </view>
+
+  <view class="spark-section">
+    <view class="flame-orb {{sparkLit ? 'is-lit' : ''}}">
+      <text class="flame-days">{{sparkDays}}天</text>
+      <text class="flame-label">连续陪伴</text>
+    </view>
+    <view class="spark-cta {{sparkLit ? 'is-done' : ''}}" bindtap="onCompanionTap">
+      <text>{{sparkLit ? '今日已陪伴 · 火花已续' : '今日陪伴 续火花'}}</text>
+    </view>
+    <text wx:if="{{feedback}}" class="feedback-tip">{{feedback}}</text>
+  </view>
+
+  <view class="bottom-shortcuts">
+    <view class="shortcut-btn" bindtap="openSouvenirs">🎁 特产</view>
+    <view class="shortcut-btn" bindtap="openDiary">📖 日记</view>
+  </view>
+</view>

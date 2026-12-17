@@ -319,10 +319,25 @@ Page(cloudUI.page({
             this.ready = false;
             return;
         }
-        const birds = snap.pets.map(p => ({ id: p.petId, name: p.nickname, adopted: true, osmanthus: isOsmanthus(p.birdCode), characterId: p.diaryCharacterId || p.characterId || '' }));
+        let ipCovers = {};
+        try {
+            const raw = wx.getStorageSync('xcwh_ip_covers_v1');
+            if (raw && typeof raw === 'object') ipCovers = raw;
+        } catch (_) {}
+        const birds = snap.pets.map(p => {
+            const characterId = p.diaryCharacterId || p.characterId || '';
+            return {
+                id: p.petId,
+                name: p.nickname,
+                adopted: true,
+                osmanthus: isOsmanthus(p.birdCode),
+                characterId,
+                avatar: ipCovers[characterId] || '',
+            };
+        });
         for (let i = 0; i < LOCKED_BIRDS.length; i += 1) birds.push(LOCKED_BIRDS[i]);
         this.birds = birds;
-        const owned = birds.filter(function (bird) { return bird.adopted && !bird.osmanthus; });
+        const owned = birds.filter(function (bird) { return bird.adopted; });
         const ownerId = snap.userId + ':' + snap.petId;
         const firstLoad = this.selectionOwner === null;
         const ownerChanged = this.selectionOwner !== ownerId;
@@ -350,7 +365,14 @@ Page(cloudUI.page({
     birdCards() {
         const selected = this.selected;
         return this.birds.map(function (bird) {
-            return { id: bird.id, name: bird.name, adopted: bird.adopted, osmanthus: !!bird.osmanthus, selected: selected.indexOf(bird.id) >= 0 };
+            return {
+                id: bird.id,
+                name: bird.name,
+                adopted: bird.adopted,
+                osmanthus: !!bird.osmanthus,
+                avatar: bird.avatar || (bird.osmanthus ? '/assets/nest/osmanthus-preview.webp' : '/pages/photo/assets/bird.webp'),
+                selected: selected.indexOf(bird.id) >= 0,
+            };
         });
     },
 
@@ -376,10 +398,6 @@ Page(cloudUI.page({
     onBirdTap(event) {
         if (this.busy) return;
         const id = event.currentTarget.dataset.id;
-        if (this.birds.some(bird => bird.id === id && bird.adopted && bird.osmanthus)) {
-            this.showToast('桂花鸟的合照素材还在准备中');
-            return;
-        }
         const result = model.chooseBird(this.selected, id, this.birds);
         if (result.error) { this.showToast(result.error); return; }
         this.selected = result.selected;
@@ -1069,8 +1087,16 @@ Page(cloudUI.page({
         }
     },
 
+    hasSelectedOsmanthus() {
+        return (this.birds || []).some(b => b.osmanthus && this.selected.indexOf(b.id) >= 0);
+    },
+
     async onDownload() {
         if (this.data.downloadDisabled || this.busy || this.readingPhoto) return;
+        if (this.hasSelectedOsmanthus()) {
+            this.showToast('桂花鸟请使用「✨ AI 涂鸦合照」生成');
+            return;
+        }
         this.busy = true;
         this.clearGesture();
         this.syncGenerate();
@@ -1098,25 +1124,64 @@ Page(cloudUI.page({
         return { id: 'catalog:guihua', name: '桂花鸟', osmanthus: true, characterId: '8e70ab18e3505cf7b7f5eab41c17c8f8' };
     },
 
-    syncPhotoToDiary(imageUrl, bird, source = 'ai_doodle') {
+    async syncPhotoToDiary(imageUrl, bird, source = 'ai_doodle', caption = '') {
         const snap = store.snapshot()?.data?.snapshot;
         const account = snap?.userId || store.status()?.userId || '';
         const target = bird || this.resolveAiBird();
         const birdIds = [target?.characterId, target?.id].filter(Boolean);
         if (!account || !imageUrl || !birdIds.length) return false;
+        const persistedUrl = await diaryPhotoStore.persistDiaryPhotoFile(wx, imageUrl);
         return diaryPhotoStore.saveDiaryPhoto(wx, {
             account,
             birdIds,
             date: diaryPhotoStore.todayBeijing(),
-            url: imageUrl,
+            url: persistedUrl || imageUrl,
             source,
+            caption: caption || '',
         });
+    },
+
+    checkAiDoodleQuota(account) {
+        const today = diaryPhotoStore.todayBeijing();
+        const key = 'xcwh_ai_doodle_quota_v1';
+        try {
+            const raw = wx.getStorageSync(key);
+            const map = raw && typeof raw === 'object' ? raw : {};
+            const entry = map[account];
+            const count = entry && entry.date === today ? Number(entry.count) || 0 : 0;
+            return { allowed: count < 20, count, today };
+        } catch (_) {
+            return { allowed: true, count: 0, today };
+        }
+    },
+
+    recordAiDoodleQuota(account) {
+        const today = diaryPhotoStore.todayBeijing();
+        const key = 'xcwh_ai_doodle_quota_v1';
+        try {
+            const raw = wx.getStorageSync(key);
+            const map = raw && typeof raw === 'object' ? { ...raw } : {};
+            const entry = map[account];
+            const next = (entry && entry.date === today ? Number(entry.count) || 0 : 0) + 1;
+            map[account] = { date: today, count: next };
+            wx.setStorageSync(key, map);
+        } catch (_) {}
     },
 
     async onGenerateAiDoodle() {
         if (this.data.aiGenerating || this.busy || this.readingPhoto) return;
+        const account = store.status()?.userId || store.snapshot()?.data?.snapshot?.userId || '';
+        if (!account) {
+            this.showToast('请先回小窝登录微信后再使用 AI 涂鸦合照');
+            return;
+        }
         if (!this.uploaded || !this.photoPath) {
             this.onChoosePhoto();
+            return;
+        }
+        const quota = this.checkAiDoodleQuota(account);
+        if (!quota.allowed) {
+            this.showToast('今日 AI 涂鸦合照次数已达上限（20次），明天再来吧');
             return;
         }
         const generation = store.getExperienceGeneration();
@@ -1128,11 +1193,12 @@ Page(cloudUI.page({
         try {
             const aiResult = await photoAi.generateDoodleCheckin(wx, {
                 photoPath: this.photoPath,
-                photoWidth: this.photoInfo ? this.photoInfo.width : 0,
-                photoHeight: this.photoInfo ? this.photoInfo.height : 0,
+                photoWidth: this.photo ? this.photo.width : 0,
+                photoHeight: this.photo ? this.photo.height : 0,
                 bird,
             });
             if (this.unloaded || generation !== store.getExperienceGeneration()) return;
+            this.recordAiDoodleQuota(account);
             let savedImage = aiResult.localPath;
             let note = '✨ AI 涂鸦合照 · 可保存到系统相册';
             if (!aiResult.isRemote) {
@@ -1158,7 +1224,7 @@ Page(cloudUI.page({
                 } catch { /* 本地相册满或不可用时仍可直接大图预览并保存到系统相册 */ }
             }
             if (this.unloaded || generation !== store.getExperienceGeneration()) return;
-            const inDiary = this.syncPhotoToDiary(savedImage, bird, 'ai_doodle');
+            const inDiary = await this.syncPhotoToDiary(savedImage, bird, 'ai_doodle', label);
             if (inDiary) {
                 note = '✨ AI 涂鸦合照 · 已加入今天的小鸟日记';
             }
@@ -1186,6 +1252,10 @@ Page(cloudUI.page({
 
     async onGenerate() {
         if (this.data.generateDisabled || this.busy || this.readingPhoto) return;
+        if (this.hasSelectedOsmanthus()) {
+            this.showToast('桂花鸟请使用「✨ AI 涂鸦合照」生成');
+            return;
+        }
         const generation = store.getExperienceGeneration();
         this.busy = true;
         this.clearGesture();
@@ -1278,12 +1348,13 @@ Page(cloudUI.page({
         });
     },
 
-    onViewerDiaryAction() {
+    async onViewerDiaryAction() {
         const viewer = this.data.viewer;
         if (!viewer || !viewer.image || this.unloaded) return;
         const bird = this.viewerBird || this.resolveAiBird();
         if (!viewer.inDiary) {
-            const saved = this.syncPhotoToDiary(viewer.image, bird, 'checkin_photo');
+            const caption = (viewer.meta || '').split(' · ')[0] || '';
+            const saved = await this.syncPhotoToDiary(viewer.image, bird, 'checkin_photo', caption);
             if (!saved) {
                 this.showToast('请先在小窝登录微信后再加入小鸟日记');
                 return;
@@ -1367,17 +1438,30 @@ Page(cloudUI.page({
                 openRemotePreview();
                 return;
             }
+            const dlSession = this.viewerSession;
+            const dlReq = { session: dlSession };
+            this.viewerSaveRequest = dlReq;
+            this.setData({ viewerSavePending: 'album' });
+            const clearDl = () => {
+                if (this.viewerSaveRequest === dlReq) this.viewerSaveRequest = null;
+                if (!this.unloaded) this.setData({ viewerSavePending: '' });
+            };
             wx.downloadFile({
                 url: path,
                 timeout: 20000,
                 success: (res) => {
+                    clearDl();
+                    if (!this.isViewing(dlSession)) return;
                     if (res && res.statusCode === 200 && res.tempFilePath) {
                         this.saveToAlbum(res.tempFilePath);
                     } else {
                         openRemotePreview();
                     }
                 },
-                fail: () => openRemotePreview(),
+                fail: () => {
+                    clearDl();
+                    if (this.isViewing(dlSession)) openRemotePreview();
+                },
             });
             return;
         }
@@ -1575,7 +1659,11 @@ Page(cloudUI.page({
         this.deleteBusy = true;
         this.setData({ deleteStatus: '正在删除…' });
         const id = this.deleteEntry.id;
+        const deletedImage = this.deleteEntry.image;
         const result = album.remove(id);
+        if ((result.deleted || result.workDeleted) && deletedImage) {
+            diaryPhotoStore.removeDiaryPhotoByUrl(wx, deletedImage);
+        }
         if ((result.deleted || result.pendingDeletion) && this.pendingSubmission && this.pendingSubmission.id === id) {
             this.pendingSubmission = null;
             this.saveDraft();
@@ -1627,7 +1715,7 @@ Page(cloudUI.page({
     restoreDraft() {
         const draft = album.readDraft();
         if (!draft) return;
-        const owned = this.birds.filter(function (bird) { return bird.adopted && !bird.osmanthus; });
+        const owned = this.birds.filter(function (bird) { return bird.adopted; });
         const selected = (draft.selected || []).filter(function (id) {
             return owned.some(function (bird) { return bird.id === id; });
         });

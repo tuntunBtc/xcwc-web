@@ -311,9 +311,7 @@ test('独立候选同时区分两只测试鸟，桂花鸟不会使用小黄莺�
     photo.page.onLoad();
     photo.page.loadBirds();
     assert.equal(photo.page.data.birds.find(item => item.id === photo.P).osmanthus, true);
-    assert.equal(photo.page.data.selectedCount, 0);
-    photo.page.onBirdTap({ currentTarget: { dataset: { id: photo.P } } });
-    assert.equal(photo.page.data.selectedCount, 0);
+    assert.equal(photo.page.data.selectedCount, 1);
     photo.page.onUnload();
 });
 

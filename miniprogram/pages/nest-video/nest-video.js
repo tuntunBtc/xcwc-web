@@ -15,6 +15,10 @@ Page({
         this.play();
     },
 
+    onShow() {
+        if (!this.leaving && !this.data.src && !this.data.error) this.play();
+    },
+
     play() {
         if (this.data.src || this.leaving) return;
         this.setData({ src: VIDEO_URL, error: '' });
