@@ -4,12 +4,15 @@ const store = require('../../utils/store');
 const travelLifestyle = require('../../utils/travel-lifestyle');
 const diaryPhotoStore = require('../../utils/diary-photo-store');
 const diaryRich = require('../../utils/diary-rich');
+let travelApi = null;
+try { travelApi = require('../../utils/travel-api'); } catch (_) {}
 const diaryAccount = require('./diary-data');
 const notebook = require('./notebook');
 const characterNotebook = require('./character-notebook');
 const planSync = require('./plan-sync');
 
 const WERUN_STEPS_STORAGE_KEY = 'xcwh_last_werun_steps';
+const TRAVEL_CACHE_KEY = 'xcwh_active_travel_trip_v1';
 
 // 按日试写需测试后端开放对应能力，当前版本仅开放已生成的图文样稿。
 const AI_PREVIEW_ENABLED = false;
@@ -134,6 +137,7 @@ Page({
         noteText: '', noteReady: false, noteFeedback: '', noteFailed: false, sendingNote: false,
         noNextPeriod: true, noNextDay: true,
         travelLifestyle: null, travelPhotoBusy: false, travelPhotoUrl: '', hasTravelPostcard: false, diaryBlocks: [],
+        showHelpSupplyBtn: false, helpDiaryText: '', cannedModalOpen: false, cannedAvailableSteps: 0, cannedBusy: false, cannedFeedback: '',
     },
 
     onLoad(options = {}) {
@@ -275,8 +279,127 @@ Page({
     onShow() {
         this.diaryVisible = true;
         this.syncDiary(true);
+        this.refreshTravelTripState();
         this.stopWatching = store.subscribe(() => this.syncDiary());
         this.scheduleDayChange();
+    },
+
+    readCachedSteps() {
+        try {
+            const cachedSteps = this.paperWx?.getStorageSync?.(WERUN_STEPS_STORAGE_KEY);
+            const currentUserId = this.diary?.accountId || '';
+            if (cachedSteps && typeof cachedSteps.steps === 'number' && cachedSteps.date === this.today &&
+                (!cachedSteps.userId || cachedSteps.userId === currentUserId)) {
+                return Math.max(0, Math.floor(cachedSteps.steps));
+            }
+        } catch (_) {}
+        return 0;
+    },
+
+    readActiveTravelCache() {
+        try {
+            const cached = this.paperWx?.getStorageSync?.(TRAVEL_CACHE_KEY);
+            if (cached && typeof cached === 'object') return cached;
+        } catch (_) {}
+        return null;
+    },
+
+    resolveTravelPetId() {
+        const bindingPetId = this.currentCharacterPetId?.();
+        if (bindingPetId) return bindingPetId;
+        const snap = store.snapshot?.()?.data?.snapshot || {};
+        if (Array.isArray(snap.pets) && snap.pets.length) {
+            const matched = snap.pets.find(p => p.petId === this.currentBirdId);
+            return matched ? matched.petId : (snap.selectedPetId || snap.pets[0].petId || '');
+        }
+        return '';
+    },
+
+    async refreshTravelTripState() {
+        if (!this.diary?.accountId || typeof travelApi?.fetchTravelStatus !== 'function') return;
+        const petId = this.resolveTravelPetId();
+        if (!petId) return;
+        try {
+            const res = await travelApi.fetchTravelStatus({
+                petId,
+                todaySteps: this.readCachedSteps(),
+                allowAutoDepart: false,
+            });
+            if (!res) return;
+            this.activeTravelState = res;
+            try { this.paperWx?.setStorageSync?.(TRAVEL_CACHE_KEY, res); } catch (_) {}
+            if (this.diaryVisible) this.renderCalendar();
+        } catch (_) {}
+    },
+
+    openTravelSouvenirs() {
+        wx.navigateTo({ url: '/pages/travel/souvenirs' });
+    },
+
+    openCannedModal() {
+        const travelState = this.activeTravelState || this.readActiveTravelCache();
+        const available = typeof travelState?.availableSteps === 'number'
+            ? travelState.availableSteps
+            : this.readCachedSteps();
+        this.setData({
+            cannedModalOpen: true,
+            cannedAvailableSteps: Math.max(0, Math.floor(available || 0)),
+            cannedFeedback: '',
+        });
+    },
+
+    closeCannedModal() {
+        if (this.data.cannedBusy) return;
+        this.setData({ cannedModalOpen: false, cannedFeedback: '' });
+    },
+
+    goSyncSteps() {
+        this.setData({ cannedModalOpen: false, cannedFeedback: '' });
+        wx.navigateTo({ url: '/pages/travel/supply' });
+    },
+
+    async submitCannedFood() {
+        if (this.data.cannedBusy) return;
+        if (this.data.cannedAvailableSteps < 3000) {
+            this.setData({ cannedFeedback: '今日可用步数不足 3000 步，先去同步微信步数吧～' });
+            return;
+        }
+        if (typeof travelApi?.sendCannedFood !== 'function') return;
+        const petId = this.resolveTravelPetId();
+        if (!petId) {
+            this.setData({ cannedFeedback: '未找到对应的小鸟信息' });
+            return;
+        }
+        this.setData({ cannedBusy: true, cannedFeedback: '' });
+        try {
+            const res = await travelApi.sendCannedFood({
+                petId,
+                todaySteps: this.readCachedSteps(),
+            });
+            const prev = this.activeTravelState || this.readActiveTravelCache() || {};
+            const nextState = {
+                ...prev,
+                availableSteps: typeof res?.availableSteps === 'number'
+                    ? res.availableSteps
+                    : Math.max(0, this.data.cannedAvailableSteps - 3000),
+                trip: res?.trip || (prev.trip ? { ...prev.trip, cannedSent: true, quality: 'COMFORTABLE' } : null),
+            };
+            this.activeTravelState = nextState;
+            try { this.paperWx?.setStorageSync?.(TRAVEL_CACHE_KEY, nextState); } catch (_) {}
+            this.setData({
+                cannedBusy: false,
+                cannedModalOpen: false,
+                showHelpSupplyBtn: false,
+                cannedAvailableSteps: nextState.availableSteps,
+            });
+            wx.showToast?.({ title: '爱心罐头已寄出，小鸟元气满满继续旅行啦！', icon: 'none', duration: 2400 });
+            if (this.diaryVisible) this.renderCalendar();
+        } catch (err) {
+            this.setData({
+                cannedBusy: false,
+                cannedFeedback: err?.message || '寄出失败，请稍后重试',
+            });
+        }
     },
 
     onHide() { this.stopDiarySync(); },
@@ -486,8 +609,21 @@ Page({
         if (entry?.photoUrl) allPhotos.push({ url: entry.photoUrl });
         if (entry?.imageUrl) allPhotos.push({ url: entry.imageUrl });
         for (const p of cachedPhotos) allPhotos.push(p);
+        const travelState = this.activeTravelState || this.readActiveTravelCache();
+        const activeTrip = travelState?.trip || null;
+        const isToday = active === this.today;
+        const showHelpSupplyBtn = Boolean(
+            isToday && activeTrip && activeTrip.status === 'TRAVELING' && activeTrip.helpTriggered && !activeTrip.cannedSent
+        );
+        const helpDiaryText = showHelpSupplyBtn
+            ? (activeTrip.helpText || '主人在吗？今天出门盘缠有点紧张，肚子咕咕叫啦，能给我寄一罐爱心罐头吗？')
+            : '';
+        const availableSteps = typeof travelState?.availableSteps === 'number'
+            ? travelState.availableSteps
+            : this.readCachedSteps();
+        const effectiveText = (entry?.text || '').trim() ? entry.text : helpDiaryText;
         const diaryBlocks = typeof diaryRich?.buildDiaryBlocks === 'function'
-            ? diaryRich.buildDiaryBlocks(entry?.text || '', allPhotos)
+            ? diaryRich.buildDiaryBlocks(effectiveText, allPhotos)
             : [];
         const lifestyle = this.currentTravelLifestyle();
         this.setData({
@@ -501,7 +637,7 @@ Page({
             aiWriting: Boolean(ai?.loading), aiText: ai?.text || '', aiFeedback: ai?.feedback || '',
             dates, selected: active, view: this.calendarView, periodLabel: monthly ? monthLabel : weekLabel,
             dateLabel: shortDate(day), weekday: '星期' + WEEK[(day.getUTCDay() + 6) % 7],
-            isToday: active === this.today, signedIn: Boolean(this.diary.accountId),
+            isToday, signedIn: Boolean(this.diary.accountId),
             birdOptions: birds.map(item => ({ label: item.label })).concat(
                 this.character?.bindingPetId ? [{ label: '原角色手账' }] : []),
             birdIndex: Math.max(0, index), birdName: bird?.label || '', avatar: bird?.avatar || '',
@@ -511,6 +647,9 @@ Page({
             travelPhotoUrl: displayRecord?.photoUrl || cachedPhoto?.url || '',
             hasTravelPostcard: cachedPhotos.some(p => p && p.source === 'travel_postcard'),
             diaryBlocks,
+            showHelpSupplyBtn,
+            helpDiaryText,
+            cannedAvailableSteps: Math.max(0, Math.floor(availableSteps || 0)),
             calendarError: this.calendarLoad?.error || '', dayError: this.dayLoad?.error || '',
             dayLoading: Boolean(this.dayLoad?.loading), dayFeedback: this.dayLoad?.feedback || '',
             expandedLetterId: this.expandedLetterId, readingLetterId: this.readAttempt?.day === this.dayLoad ? this.readAttempt?.id || '' : '',

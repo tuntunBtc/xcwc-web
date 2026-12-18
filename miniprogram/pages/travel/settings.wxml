@@ -1,0 +1,24 @@
+<view class="settings-page">
+  <view class="nav-bar" style="padding-top:{{navTop}}px;height:{{navHeight}}px;">
+    <view class="nav-back" bindtap="goBack">‹</view>
+    <text class="nav-title">设置</text>
+  </view>
+
+  <view class="card">
+    <view class="row">
+      <text class="label">账号状态</text>
+      <text class="val">{{signedIn ? '已登录微信' : '未登录'}}</text>
+    </view>
+    <view wx:if="{{userId}}" class="row" bindtap="copyUserId">
+      <text class="label">主人编号</text>
+      <text class="val mono">{{userId}}（复制）</text>
+    </view>
+    <view wx:if="{{phoneMasked}}" class="row">
+      <text class="label">绑定手机号</text>
+      <text class="val">{{phoneMasked}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{signedIn}}" class="logout-btn" bindtap="onLogout">退出登录</view>
+  <view wx:else class="login-btn" bindtap="onLogin">微信一键登录</view>
+</view>

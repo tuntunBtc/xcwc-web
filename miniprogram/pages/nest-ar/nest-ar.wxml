@@ -39,7 +39,12 @@
     </view>
 
     <view wx:elif="{{placed}}" class="controls">
-            <text>{{videoUrl ? '单指移动 · 双指缩放' : '双指缩放整组 · 选中后单指移动'}}</text>
+            <text>{{videoUrl ? '单指移动 · 双指或按钮缩放' : '双指缩放整组 · 选中后单指移动'}}</text>
+            <view class="zoom-bar">
+                <button class="zoom-btn" disabled="{{scalePercent <= 40}}" catchtap="zoomOut" aria-label="缩小小鸟">－</button>
+                <button class="zoom-reset" catchtap="resetZoom" aria-label="重置大小">{{scalePercent}}%</button>
+                <button class="zoom-btn" disabled="{{scalePercent >= 350}}" catchtap="zoomIn" aria-label="放大小鸟">＋</button>
+            </view>
             <view wx:if="{{!videoUrl}}" class="choices">
                 <button wx:for="{{birds}}" wx:key="key" class="choice {{selected === item.key ? 'selected' : ''}}"
                     data-key="{{item.key}}" bindtap="selectBird">{{item.label}}</button>

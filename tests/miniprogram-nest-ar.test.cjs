@@ -280,23 +280,50 @@ test('桂花鸟视频缩放后须重新按下才开始单指移动', async t => 
     const finger = (x, y) => ({ clientX: x, clientY: y });
     page.dragStart({ touches: [finger(100, 100)] });
     page.dragMove({ touches: [finger(150, 110)] });
-    assert.deepEqual(videoMoves.at(-1), [0.1, 0.24, 0.02]);
+    assert.deepEqual(videoMoves.at(-1), [0.1, 0.39, 0.02]);
     page.dragStart({ touches: [finger(100, 100), finger(200, 100)] });
     page.dragMove({ touches: [finger(75, 100), finger(225, 100)] });
-    assert.deepEqual(videoZooms.at(-1), [0.72, 1, 0.72]);
-    assert.deepEqual(videoMoves.at(-1), [0.1, 0.36, 0.02]);
+    assert.deepEqual(videoZooms.at(-1), [1.17, 1, 1.17]);
+    assert.deepEqual(videoMoves.at(-1), [0.1, 0.585, 0.02]);
     page.dragMove({ touches: [finger(125, 100), finger(175, 100)] });
-    assert.deepEqual(videoZooms.at(-1), [0.24, 1, 0.24]);
-    assert.deepEqual(videoMoves.at(-1), [0.1, 0.12, 0.02]);
+    assert.deepEqual(videoZooms.at(-1), [0.39, 1, 0.39]);
+    assert.deepEqual(videoMoves.at(-1), [0.1, 0.195, 0.02]);
     page.dragEnd();
     page.dragMove({ touches: [finger(75, 90)] });
     page.dragMove({ touches: [finger(25, 90)] });
-    assert.deepEqual(videoMoves.at(-1), [0.1, 0.12, 0.02]);
+    assert.deepEqual(videoMoves.at(-1), [0.1, 0.195, 0.02]);
     page.dragStart({ touches: [finger(75, 90)] });
     page.dragMove({ touches: [finger(25, 90)] });
-    assert.deepEqual(videoMoves.at(-1), [0, 0.12, 0.02]);
+    assert.deepEqual(videoMoves.at(-1), [0, 0.195, 0.02]);
     assert.deepEqual(moves, []);
     assert.deepEqual(zooms, []);
+});
+
+test('安卓单指先落再落第二指可无缝双指放大，且快捷缩放按钮生效', async t => {
+    const { page, waitForModels, detectPlane } = harness();
+    t.after(() => page.onUnload());
+    page.chooseArMode();
+    page.start();
+    await waitForModels();
+    page.onModelsLoaded();
+    page.onTracking();
+    detectPlane();
+    page.onPlane({ detail: { ready: true } });
+    page.place();
+    assert.equal(page.data.scalePercent, 100);
+    // 模拟安卓：第 1 指先落下触发 dragStart(1 touch)，随后第 2 指落下直接触发 dragMove(2 touches)
+    page.dragStart({ touches: [{ pageX: 100, pageY: 200 }] });
+    page.dragMove({ touches: [{ pageX: 100, pageY: 200 }, { pageX: 200, pageY: 200 }] });
+    page.dragMove({ touches: [{ pageX: 50, pageY: 200 }, { pageX: 250, pageY: 200 }] });
+    assert.equal(page.data.scalePercent, 200);
+    page.dragEnd({ touches: [{ pageX: 50, pageY: 200 }] });
+    // 快捷按钮放大、缩小与复位
+    page.zoomIn();
+    assert.equal(page.data.scalePercent, 250);
+    page.zoomOut();
+    assert.equal(page.data.scalePercent, 200);
+    page.resetZoom();
+    assert.equal(page.data.scalePercent, 100);
 });
 
 test('切后台释放场景，进入设置后返回重新启动', async () => {

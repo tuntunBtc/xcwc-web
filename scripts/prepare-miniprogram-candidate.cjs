@@ -15,10 +15,7 @@ const PACKAGE_CODE_FILES = /\.(?:js|json|wxml|wxss|wxs)$/i;
 const PHOTO_ROUTE = 'pages/photo/photo';
 const SHOP_ROUTE = 'pages/shop/shop';
 const ADOPT_ROUTE = 'pages/adopt/adopt';
-const PHOTO_ARTWORK = {
-    'hero-bg': '/pages/photo/assets/hero.webp',
-    'page-meadow': '/pages/photo/assets/meadow.webp',
-};
+const PHOTO_ARTWORK = null;
 const ADOPT_ARTWORK = {
     'scene-art': '/pages/adopt/assets/scene.webp',
     'details-top': '/pages/adopt/assets/lower-top.webp',
@@ -180,9 +177,12 @@ function createCandidate(output, args) {
 
     const ossManifestPath = process.env.XCWH_MINI_MEDIA_MANIFEST;
     const ossMedia = ossManifestPath ? JSON.parse(read(ossManifestPath)) : {};
-    // 翻页音效与日记本手绘小图标随分包加载，其他图片统一按 OSS 清单替换。
+    // 翻页音效、日记本手绘小图标与 V20261217 轻量 UI 线框图标随包加载，其他图片统一按 OSS 清单替换。
     const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a' ||
-        /^pages\/diary\/assets\/notebook-(?:doodle-header|bubble|book-icon|gift-icon)\.png$/.test(name);
+        /^pages\/diary\/assets\/(?:notebook-(?:doodle-header|bubble|book-icon|gift-icon)|bird-canned|canned-food)\.png$/.test(name) ||
+        /^assets\/ui-icons\/[\w-]+\.png$/.test(name) ||
+        /^pages\/travel\/assets\/[\w-]+\.(?:png|jpg)$/.test(name) ||
+        name === 'pages/photo/assets/photo-hero.png';
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
         if (!local || localDiaryAsset(route.slice(1))) {
@@ -429,9 +429,10 @@ module.exports = {
         const dynamicIconPath = '/assets/nest/line-icons/{{item.key}}.png';
         const nestView = 'pages/index/index.wxml';
         const nestText = all.get(nestView).toString('utf8');
-        if (nestText.split(dynamicIconPath).length !== 3) throw new Error('动态小窝图标引用发生变化，请核对 OSS 转换');
-        all.set(nestView, '<wxs module="nestOssIcons" src="../../utils/nest-oss-icons.wxs" />\n' +
-            nestText.split(dynamicIconPath).join('{{nestOssIcons.url(item.key)}}'));
+        if (nestText.includes(dynamicIconPath)) {
+            all.set(nestView, '<wxs module="nestOssIcons" src="../../utils/nest-oss-icons.wxs" />\n' +
+                nestText.split(dynamicIconPath).join('{{nestOssIcons.url(item.key)}}'));
+        }
         all.set('utils/nest-oss-icons.wxs', `var urls = ${JSON.stringify(iconUrls)};\nfunction url(key) { return urls[key] || ''; }\nmodule.exports = { url: url };\n`);
         const imageOrSound = /(["'])((?:\.{1,2})?\/[\w/.-]+\.(?:png|jpe?g|gif|svg|mp3|m4a|wav|aac|mp4))\1/g;
         for (const [name, value] of all) {

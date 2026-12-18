@@ -133,6 +133,13 @@ Component({
         nestNavReady() {
             return this.data.isRelease || this.nestNavIcons?.size === 2;
         },
+        openNestDiary() {
+            const pages = getCurrentPages();
+            const page = pages[pages.length - 1];
+            if (page && page.route === 'pages/index/index' && typeof page.openNestDiary === 'function') {
+                page.openNestDiary();
+            }
+        },
         openNestShop() {
             if (this.data?.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
@@ -142,7 +149,6 @@ Component({
             }
         },
         openCorgiMenu() {
-            if (this.data?.isRelease || isReleaseVersion()) return;
             const pages = getCurrentPages();
             const page = pages[pages.length - 1];
             if (page && page.route === 'pages/index/index' && typeof page.toggleCorgiMenu === 'function') {

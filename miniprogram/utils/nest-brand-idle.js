@@ -72,6 +72,9 @@ function createBrandIdle(page, platform, onCycleEnd) {
                 }
                 try {
                     audio = platform.createInnerAudioContext();
+                    let soundPrefs = null;
+                    try { soundPrefs = require('./sound-prefs'); } catch (_) {}
+                    audio.volume = soundPrefs ? soundPrefs.effectVolume(1) : 0.35;
                     audio.onPlay(begin);
                     audio.onError(onBlocked);
                     audio.onEnded(end);

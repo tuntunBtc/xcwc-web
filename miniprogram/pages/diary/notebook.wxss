@@ -138,6 +138,13 @@
   position:absolute; left:48rpx; bottom:20rpx; background:#f6efe2; border-radius:20rpx;
   padding:6rpx 16rpx; font-size:24rpx; color:#7a6450;
 }
+.folio-frame .folio-supply-btn {
+  position:absolute; right:108rpx; bottom:22rpx; z-index:3;
+  padding:10rpx 26rpx; border-radius:999rpx;
+  background:#cdb9a6; color:#fff;
+  font:500 26rpx/1.35 system-ui,-apple-system,"PingFang SC",sans-serif;
+  box-shadow:0 4rpx 12rpx rgba(138,112,86,.18);
+}
 
 .folio-frame .folio-bubble-btn {
   position:absolute; right:26rpx; bottom:18rpx; width:74rpx; height:64rpx;
@@ -256,6 +263,60 @@
 .folio-shade.in-owner, .folio-shade.in-bird { animation:folio-light .32s ease-out both; }
 @keyframes folio-dark { from{opacity:0} to{opacity:.68} }
 @keyframes folio-light { from{opacity:.68} to{opacity:0} }
+.canned-overlay {
+  position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center;
+  background:rgba(48, 38, 30, 0.56); padding:0 48rpx; box-sizing:border-box;
+}
+.canned-card {
+  position:relative; width:100%; max-width:620rpx; padding:52rpx 36rpx 40rpx; box-sizing:border-box;
+  border-radius:36rpx; background:#faf5eb; border:2rpx solid #eee3d0;
+  box-shadow:0 18rpx 48rpx rgba(42, 30, 18, 0.24);
+  display:flex; flex-direction:column; align-items:center;
+  font-family:system-ui,-apple-system,"PingFang SC",sans-serif;
+}
+.folio-frame .canned-close {
+  position:absolute; right:20rpx; top:16rpx; width:60rpx; height:60rpx;
+  display:flex; align-items:center; justify-content:center;
+  font-size:44rpx; line-height:1; color:#9e8b76; border-radius:999rpx;
+}
+.canned-hero {
+  width:100%; display:flex; align-items:center; justify-content:center; gap:16rpx; margin-bottom:28rpx;
+}
+.canned-bird-img { width:196rpx; height:132rpx; flex:none; }
+.canned-bubble {
+  flex:1; padding:18rpx 22rpx; border-radius:28rpx; background:#fffdf8;
+  border:2rpx solid #dfd2be; color:#9b836c; font-size:24rpx; line-height:1.5; text-align:left;
+}
+.canned-item-box {
+  width:100%; box-sizing:border-box; display:flex; align-items:center; gap:24rpx;
+  padding:24rpx 28rpx; border-radius:22rpx; background:#fffdf9;
+  border:2rpx solid #dfd2be; margin-bottom:26rpx;
+}
+.canned-can-img { width:136rpx; height:118rpx; flex:none; }
+.canned-item-meta { display:flex; flex-direction:column; align-items:flex-start; gap:8rpx; text-align:left; }
+.canned-title { font-size:38rpx; font-weight:600; color:#755c47; line-height:1.25; }
+.canned-desc { font-size:24rpx; line-height:1.4; color:#9c8874; }
+.canned-steps-row {
+  display:flex; align-items:baseline; justify-content:center; margin-bottom:26rpx;
+  font-size:26rpx; color:#7a6553;
+}
+.canned-steps-num { font-weight:600; color:#558547; }
+.canned-steps-num.is-low { color:#d24a2b; }
+.canned-feedback { font-size:23rpx; color:#d24a2b; margin-bottom:14rpx; text-align:center; }
+.folio-frame .canned-submit {
+  width:78%; height:96rpx; border-radius:999rpx;
+  background:#c8b099; color:#fff; font-size:34rpx; font-weight:500; letter-spacing:4rpx;
+  display:flex; align-items:center; justify-content:center; gap:16rpx;
+  box-shadow:0 8rpx 20rpx rgba(145, 114, 86, 0.22);
+}
+.folio-frame .canned-submit.is-disabled,
+.folio-frame .canned-submit[disabled] {
+  background:#cbb8a5; color:#fff; box-shadow:none; opacity:.78;
+}
+.canned-plane-img { width:44rpx; height:44rpx; flex:none; }
+.folio-frame .canned-sync {
+  margin-top:20rpx; padding:8rpx 16rpx; font-size:24rpx; color:#9c8874;
+}
 @media (prefers-reduced-motion:reduce) {
   .folio-surface.out-owner,.folio-surface.in-owner,.folio-surface.out-bird,.folio-surface.in-bird { animation:none; }
   .folio-shade,.folio-curl-stage { display:none; }

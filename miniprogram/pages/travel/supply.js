@@ -5,6 +5,33 @@ const werun = require('../../utils/werun');
 const travelApi = require('../../utils/travel-api');
 
 const STEPS_CACHE_KEY = 'xcwh_last_werun_steps';
+let supplyHandFontLoaded = false;
+
+function loadSupplyHandFont() {
+    if (supplyHandFontLoaded || typeof wx === 'undefined' || typeof wx.loadFontFace !== 'function') return;
+    supplyHandFontLoaded = true;
+    try {
+        wx.loadFontFace({
+            family: 'DiaryHand',
+            source: 'url("https://assets.xinchengip.com/assets/fonts/yozai-regular.c729b38146af.woff2")',
+            global: false,
+            fail: () => { supplyHandFontLoaded = false; },
+        });
+    } catch (_) {
+        supplyHandFontLoaded = false;
+    }
+}
+
+function werunErrorText(err) {
+    const code = err?.error || err?.code || '';
+    if (code === 'WERUN_DENIED') return '请先在微信设置中开启「微信运动」权限后再同步。';
+    if (code === 'PRIVACY_NOT_AUTHORIZED') return '请先同意用户隐私保护指引后再同步步数。';
+    if (code === 'PRIVACY_UNAVAILABLE') return '当前环境暂不支持同步微信运动步数。';
+    if (code === 'WX_LOGIN_REQUIRED' || code === 'LOGIN_REQUIRED') return '登录状态已过期，请返回小窝重新登录。';
+    if (code === 'RATE_LIMITED') return '同步太频繁啦，请稍后再试。';
+    if (code === 'STEP_NETWORK_ERROR' || code === 'NETWORK_ERROR') return '网络不稳定，请稍后重试。';
+    return '同步微信步数未完成，请确认已开启微信运动权限。';
+}
 
 function todayBeijing() {
     return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
@@ -18,6 +45,7 @@ Page({
         todayStepsSpent: 0,
         availableSteps: 0,
         stepPercent: 0,
+        boltLeftPercent: 8,
         stepsSynced: false,
         stepStatusText: '点击同步今日微信运动',
         syncing: false,
@@ -27,6 +55,7 @@ Page({
     },
 
     onLoad() {
+        loadSupplyHandFont();
         const rect = typeof wx.getMenuButtonBoundingClientRect === 'function' ? wx.getMenuButtonBoundingClientRect() : null;
         if (rect && rect.height > 0) {
             this.setData({ navTop: rect.top, navHeight: rect.height });
@@ -54,13 +83,15 @@ Page({
         const sparkDays = spark?.level || 0;
         const sparkLit = spark?.status === 'ACTIVE' && Boolean(spark?.effectiveToday);
         const pct = Math.min(100, Math.round((steps / 7000) * 100));
+        const boltLeftPercent = Math.max(8, Math.min(92, pct));
         const statusText = !synced
-            ? '点击右侧按钮同步今日微信运动'
+            ? '点击进度条同步今日微信运动'
             : (steps >= 7000 ? '今日已达 7000 步，小鸟可舒适旅行~' : '已同步今日微信运动');
         this.setData({
             todaySteps: steps,
             availableSteps: steps,
             stepPercent: pct,
+            boltLeftPercent,
             stepsSynced: synced,
             stepStatusText: statusText,
             sparkDays,
@@ -88,13 +119,15 @@ Page({
         }
         this.setData({ syncing: true, feedback: '' });
         try {
-            const res = await werun.previewStepPointsV2(token);
-            const steps = typeof res?.steps === 'number' ? res.steps : 0;
+            const res = await werun.withSession(token, activeToken => werun.previewStepPoints(activeToken));
+            const steps = typeof res?.steps === 'number'
+                ? res.steps
+                : (typeof res?.todaySteps === 'number' ? res.todaySteps : 0);
             try { wx.setStorageSync(STEPS_CACHE_KEY, { date: todayBeijing(), steps, userId }); } catch (_) {}
             this.refreshState();
             this.setData({ feedback: `已同步今日步数：${steps} 步` });
         } catch (e) {
-            this.setData({ feedback: e?.message || '同步微信步数未完成，请确认已开启微信运动权限。' });
+            this.setData({ feedback: werunErrorText(e) });
         } finally {
             this.setData({ syncing: false });
         }

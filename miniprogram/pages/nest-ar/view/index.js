@@ -1,7 +1,9 @@
 'use strict';
 
-const VIDEO_WIDTH = 0.48;
+const VIDEO_WIDTH = 0.78;
 const VIDEO_CENTER_Y = VIDEO_WIDTH / 2;
+let soundPrefs = null;
+try { soundPrefs = require('../../../utils/sound-prefs'); } catch (_) {}
 
 function createWhiteKeyEffect(scene, xr) {
     return scene.createEffect({
@@ -136,7 +138,7 @@ Component({
             try {
                 const { value: video } = await scene.assets.loadAsset({
                     type: 'video-texture', assetId: 'nest-video', src: this.data.videoUrl,
-                    options: { autoPlay: false, loop: true },
+                    options: { autoPlay: false, loop: true, muted: Boolean(soundPrefs?.isMuted?.()) },
                 });
                 if (this.scene !== scene) {
                     try { await video?.pause(); } catch { /* Scene already disposed. */ }

@@ -82,17 +82,20 @@ function foldAt(page, gesture, progress, settling) {
 function hapticLight(page) {
     try { page.paperWx?.vibrateShort?.({ type: 'light' }); } catch {}
 }
+let soundPrefs = null;
+try { soundPrefs = require('../../utils/sound-prefs'); } catch (_) {}
 function playPageTurn(page) {
     if (!page.paperWx?.createInnerAudioContext) return;
+    if (soundPrefs?.isMuted?.()) return;
     try {
         let audio = page.paperTurnAudio;
         if (!audio) {
             audio = page.paperTurnAudio = page.paperWx.createInnerAudioContext();
             audio.src = '/pages/diary/assets/page-turn.m4a';
-            audio.volume = 0.8;
         } else {
             audio.stop();
         }
+        audio.volume = soundPrefs ? soundPrefs.effectVolume(0.85) : 0.3;
         audio.play();
     } catch { /* A missing audio device must not interrupt a date change. */ }
 }

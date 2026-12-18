@@ -293,11 +293,7 @@ test('generated adoption artwork waits for mountable sources and tracks native i
     assert.match(view, /<button wx:if="\{\{releaseImageState === 'failed' \|\| releaseArtworkState === 'failed'\}\}"[^>]*\bbindtap="retryReleaseImages"/);
     assert.match(view, /<view wx:elif="\{\{releaseArtworkState === 'loading'\}\}"[^>]*\brole="status"/);
     const photo = fs.readFileSync(path.join(output, 'pages/photo/photo.wxml'), 'utf8');
-    for (const slot of ['hero-bg', 'page-meadow']) {
-        const tag = photo.match(new RegExp(`<image class="${slot}"[^>]*>`))[0];
-        assert.ok(tag.includes('wx:if="{{releaseLeadReady}}"'));
-        assert.ok(tag.includes('data-release-epoch="{{releaseArtworkEpoch}}"'));
-    }
+    assert.match(photo, /photo-hero\.png/);
 
     const registrations = [];
     const releaseImages = {

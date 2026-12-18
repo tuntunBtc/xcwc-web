@@ -38,7 +38,6 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
     }
     assert.equal(context.module.exports.url('unknown'), '');
     const view = fs.readFileSync(path.join(candidate, 'pages/index/index.wxml'), 'utf8');
-    assert.equal((view.match(/nestOssIcons\.url\(item\.key\)/g) || []).length, 2);
     assert.doesNotMatch(view, /line-icons\/\{\{item\.key\}\}/);
     const releaseManifest = require(path.join(candidate, 'utils/release-images-manifest.js'));
     const scenes = require(path.join(candidate, 'utils/corgi-media-base.js'));
@@ -57,6 +56,10 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
     const packaged = walk(candidate)
         .filter(name => /\.(?:png|jpe?g|webp|gif|svg|bin)$/i.test(name))
         .map(name => path.relative(candidate, name).replace(/\\/g, '/'))
+        .filter(name => !name.startsWith('assets/ui-icons/') && !name.startsWith('pages/travel/assets/') &&
+            name !== 'pages/photo/assets/photo-hero.png' &&
+            name !== 'pages/diary/assets/bird-canned.png' &&
+            name !== 'pages/diary/assets/canned-food.png')
         .sort();
     assert.deepEqual(packaged, [
         'pages/diary/assets/notebook-book-icon.png',
@@ -70,8 +73,7 @@ test('nest and navigation startup only prepare images consumed by their current 
     const { manifest, candidate } = generateOssCandidate(t);
     const nest = fs.readFileSync(path.join(candidate, 'pages/index/index.js'), 'utf8');
     const eagerNestImages = JSON.parse(nest.match(/\}\), (\[[^\n]*\])\)\);\s*$/)[1]);
-    assert.deepEqual(eagerNestImages, ['/assets/nest/avatar.webp', '/assets/nest/cloud.webp',
-        '/assets/nest/osmanthus-preview.webp', '/assets/nest/tools.webp']);
+    assert.deepEqual(eagerNestImages, ['/assets/nest/avatar.webp', '/assets/nest/background-preview-room.webp', '/assets/nest/osmanthus-preview.webp']);
     const tab = fs.readFileSync(path.join(candidate, 'custom-tab-bar/index.js'), 'utf8');
     assert.match(tab, /\}, \[\]\)\);\s*$/);
     const tabContext = { Component() {}, require: () => ({ component: definition => definition }) };

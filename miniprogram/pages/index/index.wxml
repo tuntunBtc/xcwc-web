@@ -1,39 +1,51 @@
-<image wx:if="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
+<image wx:if="{{travelHomeState === 'TRAVELING' || travelHomeState === 'GIFT_READY'}}" class="page-scene empty-nest-scene" src="/assets/nest/background-preview-room.webp" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+<image wx:elif="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
 <image wx:else bindload="settleNestImage" data-preload-slot="poster" data-src="{{corgiPoster}}" class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+<block wx:if="{{travelHomeState === 'AT_HOME'}}">
 <video wx:for="{{corgiClips}}" wx:key="token" id="corgi-player-{{item.token}}" class="page-scene corgi-player {{item.visible ? 'is-playing' : ''}} {{item.token === corgiActiveToken ? 'is-front' : 'is-retiring'}} {{candidateUrl ? 'is-obscured' : ''}}"
     style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" data-token="{{item.token}}" src="{{item.url}}"
     poster="{{item.poster || (osmanthusBackdropActive ? birdScenePoster : corgiPoster)}}"
-    muted="{{!!candidateUrl || !!sheet || item.sound === false || item.token !== corgiActiveToken}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
+    muted="{{soundMuted || !!candidateUrl || !!sheet || item.sound === false || item.token !== corgiActiveToken}}" autoplay="{{!sheet}}" loop="{{item.loop}}" controls="{{false}}"
     object-fit="cover" show-center-play-btn="{{false}}" show-play-btn="{{false}}" show-fullscreen-btn="{{false}}"
     enable-progress-gesture="{{false}}" show-mute-btn="{{false}}" bindplay="onCorgiPlay" bindtimeupdate="onCorgiFrame"
     bindended="onCorgiEnded" binderror="onCorgiError"></video>
 <image wx:if="{{candidateUrl}}" class="page-scene candidate-scene" src="{{candidateUrl}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+</block>
 <view class="corgi-shade"></view>
 <view class="nest" style="height:{{layout.pageHeight}}rpx" capture-bind:touchstart="onNestTouch">
-    <view wx:if="{{osmanthusBackdropActive}}" id="osmanthus-scene-touch" class="osmanthus-scene-touch" aria-role="button" aria-label="与桂花鸟互动" catchtap="touchBirdScene"></view>
-    <!-- 顶部 HUD：头像 / 名字 / 城市 / 火花 / 切换 / 叽分钱包 -->
-    <view class="hud" style="top:{{layout.hudTop}}rpx;left:{{layout.hudLeft}}rpx;right:{{layout.hudRight}}rpx">
-        <view class="identity" bindtap="onSwitch" hover-class="ui-hover">
-            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch"><image data-preload-slot="avatar" bindload="settleNestImage" binderror="settleNestImage" src="{{previewBird ? previewBird.avatar : hasBird && avatar ? avatar : (osmanthusBackdropActive ? defaultOsmanthusAvatar : corgiPoster)}}" mode="aspectFit"></image></view>
-            <view class="identity-text" catchtap="onRename">
-                <view class="name"><text class="name-text">{{previewBird ? previewBird.name : hasBird ? displayName : (osmanthusBackdropActive ? '桂花鸟' : '柯基')}}</text><text class="pen">✎</text></view>
-                <text class="place">{{placeText}}</text>
+    <view wx:if="{{osmanthusBackdropActive && travelHomeState === 'AT_HOME'}}" id="osmanthus-scene-touch" class="osmanthus-scene-touch" aria-role="button" aria-label="与桂花鸟互动" catchtap="touchBirdScene"></view>
+    <!-- 顶部极简 LIVE HUD：头像（切鸟/领养）+ 可编辑名字 + 火花等级 + 实时时间 + LIVE -->
+    <view class="live-hud" style="top:{{layout.hudTop}}rpx;left:{{layout.hudLeft}}rpx;">
+        <view class="live-identity" bindtap="onSwitch" hover-class="ui-hover">
+            <view class="avatar corgi-avatar" role="button" aria-label="切换小鸟" catchtap="onSwitch">
+                <image data-preload-slot="avatar" bindload="settleNestImage" binderror="settleNestImage" src="{{previewBird ? previewBird.avatar : hasBird && avatar ? avatar : (osmanthusBackdropActive ? defaultOsmanthusAvatar : corgiPoster)}}" mode="aspectFit"></image>
             </view>
-            <view class="companion spark-entry" role="button" aria-label="{{'陪伴火花，' + sparkDisplay.badge}}" catchtap="onOpenSpark" hover-class="ui-hover">
-                <image data-preload-slot="spark" bindload="settleNestImage" binderror="settleNestImage" class="spark-icon" src="{{sparkDisplay.dim ? '/assets/nest/line-icons/spark-dim.png' : '/assets/nest/line-icons/spark-active.png'}}" mode="aspectFit" aria-hidden="true"></image>
-                <text class="companion-text">{{sparkDisplay.badge}}</text>
+            <view class="live-meta">
+                <view class="live-top-row">
+                    <view class="live-name-btn" catchtap="onRename" hover-class="ui-hover" role="button" aria-label="修改小鸟名字">
+                        <text class="live-name">{{previewBird ? previewBird.name : hasBird ? displayName : (osmanthusBackdropActive ? '桂花鸟' : '小鸟')}}</text>
+                        <text wx:if="{{hasBird && !previewBird}}" class="live-pen">✎</text>
+                    </view>
+                    <view class="live-spark-badge spark-entry" role="button" aria-label="{{'陪伴火花，' + sparkDisplay.badge}}" catchtap="onOpenSpark" hover-class="ui-hover">
+                        <image data-preload-slot="spark" bindload="settleNestImage" binderror="settleNestImage" class="live-spark-icon" src="{{sparkDisplay.dim ? '/assets/nest/line-icons/spark-dim.png' : '/assets/nest/line-icons/spark-active.png'}}" mode="aspectFit" aria-hidden="true"></image>
+                        <text class="live-spark-text">{{sparkDisplay.badge}}</text>
+                    </view>
+                </view>
+                <view class="live-sub-row">
+                    <text class="live-clock">{{liveClockText}}</text>
+                    <view class="live-pill"><view class="live-dot"></view><text>LIVE</text></view>
+                </view>
             </view>
-            <text class="switch">›</text>
-        </view>
-        <view class="wallet" bindtap="onWallet" hover-class="ui-hover">
-            <image data-preload-slot="points" bindload="settleNestImage" binderror="settleNestImage" class="feather-clip" src="/assets/nest/line-icons/feather.png" mode="aspectFit"></image>
-            <view class="wallet-num"><text class="points">{{points}}</text><text class="unit">叽分</text></view>
-            <text class="wallet-plus">＋</text>
         </view>
     </view>
 
-    <!-- 三组状态 -->
-    <view class="status {{osmanthusBackdropActive ? 'bird-pass-through' : ''}}" style="top:{{layout.statusTop}}rpx">
+    <!-- 快捷静音 / 声音开关（状态条下方右侧，避开胶囊与心情百分比） -->
+    <view wx:if="{{!corgiMenuOpen && !sheet}}" id="nest-sound-toggle" class="nest-sound-btn {{soundMuted ? 'is-muted' : ''}}" style="top:{{(layout.hudTop || 110) + 218}}rpx;" role="button" aria-label="{{soundMuted ? '取消静音' : '静音'}}" catchtap="toggleSoundMute" hover-class="ui-hover">
+        <image class="nest-sound-icon" src="{{soundMuted ? '/assets/ui-icons/sound-off.png' : '/assets/ui-icons/sound-on.png'}}" mode="aspectFit"></image>
+    </view>
+
+    <!-- 恢复：饱食 / 水分 / 心情状态条 -->
+    <view wx:if="{{stats && stats.length}}" class="status {{osmanthusBackdropActive ? 'bird-pass-through' : ''}}" style="top:{{(layout.hudTop || 110) + 150}}rpx">
         <view class="stat" wx:for="{{stats}}" wx:key="key">
             <view class="stat-line">
                 <image data-preload-slot="{{item.key}}" bindload="settleNestImage" binderror="settleNestImage" class="stat-icon-clip" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
@@ -43,28 +55,18 @@
         </view>
     </view>
 
-    <!-- 右侧工具列 -->
-    <view wx:if="{{!corgiMenuOpen}}" class="tools" style="top:{{layout.toolsTop}}rpx">
-        <view wx:for="{{tools}}" wx:key="key" class="tool {{item.key === 'diary' ? 'tool-diary' : ''}}" data-key="{{item.key}}" bindtap="onTool" hover-class="tool-hover" aria-role="button" aria-label="{{item.label}}">
-            <view wx:if="{{item.key === 'diary'}}" class="diary-icon" aria-hidden="true">
-                <view class="diary-ring ring-one"></view><view class="diary-ring ring-two"></view><view class="diary-ring ring-three"></view>
-                <view class="diary-line line-one"></view><view class="diary-line line-two"></view>
-            </view>
-            <image wx:elif="{{item.key === 'supply' || item.key === 'checkin' || item.key === 'ar' || item.key === 'video'}}" class="tool-prop-clip" data-preload-slot="{{item.key}}" bindload="settleNestImage" binderror="settleNestImage" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
-            <block wx:else>
-                <image class="tex-bg" src="/assets/nest/cloud.webp" mode="scaleToFill"></image>
-                <view class="clip tool-prop-clip"><image class="sprite {{item.propClass}}" src="/assets/nest/tools.webp" mode="scaleToFill"></image></view>
-                <text class="tool-label">{{item.label}}</text>
-            </block>
-            <view wx:if="{{(item.key === 'supply' && hasBird && !supplyClaimed) || (item.key === 'diary' && diaryUnread > 0)}}" class="tool-dot"></view>
-        </view>
-        <view wx:if="{{canPreviewBirds}}" class="tool candidate-toggle" catchtap="cycleCandidateBackground" hover-class="tool-hover" aria-role="button" aria-label="切换背景{{candidateUrl ? ' '+candidateNumber+'/'+candidateCount : ''}}">
-            <view class="landscape-icon" aria-hidden="true"><view class="landscape-sun"></view><view class="landscape-hill"></view></view>
-        </view>
+
+    <!-- 小鸟出门旅行中 / 寄来礼物提示（仅空窝态展示，与小鸟在家态严格互斥） -->
+    <view wx:if="{{!corgiMenuOpen && !sheet && travelHomeState === 'GIFT_READY'}}" class="travel-banner-layer" catchtap="openTravelSouvenirs">
+        <image class="travel-gift-img" src="/assets/ui-icons/gift-white.png" mode="aspectFit"></image>
+        <view class="travel-banner-pill">小鸟寄来礼物啦！</view>
+    </view>
+    <view wx:elif="{{!corgiMenuOpen && !sheet && travelHomeState === 'TRAVELING'}}" class="travel-banner-layer">
+        <view class="travel-banner-pill">小鸟出门旅行中，注意查收礼物！</view>
     </view>
 
-    <!-- 饱食 / 水分不足时的汉堡与奶瓶需求气泡（已领养按云端状态，免领养体验支持本地交互体验） -->
-    <block wx:if="{{!corgiMenuOpen && !sheet}}">
+    <!-- 饱食 / 水分不足时的汉堡与奶瓶需求气泡（仅小鸟在家时显示） -->
+    <block wx:if="{{!corgiMenuOpen && !sheet && travelHomeState === 'AT_HOME'}}">
         <block wx:if="{{hasBird && !previewBird}}">
             <block wx:if="{{!adoptedNeedHidden}}">
                 <block wx:for="{{needs}}" wx:key="key">
@@ -87,30 +89,31 @@
 
 <block wx:if="{{corgiMenuOpen}}">
     <view class="corgi-menu-backdrop" catchtap="toggleCorgiMenu"></view>
-    <view wx:if="{{!corgiJob}}" class="corgi-menu" style="bottom:{{(layout.tabBarHeight || 149) + 8}}rpx">
-        <view class="corgi-tabs">
-            <view id="corgi-tab-actions" class="corgi-tab {{corgiCategory === 'actions' ? 'is-active' : ''}}" aria-role="button" data-category="actions" catchtap="selectCorgiCategory">互动</view>
-            <view id="corgi-tab-states" class="corgi-tab {{corgiCategory === 'states' ? 'is-active' : ''}}" aria-role="button" data-category="states" catchtap="selectCorgiCategory">养成与状态</view>
-            <view id="corgi-tab-work" class="corgi-tab {{corgiCategory === 'work' ? 'is-active' : ''}}" aria-role="button" data-category="work" catchtap="selectCorgiCategory">打工</view>
-            <view id="corgi-tab-bird" class="corgi-tab {{corgiCategory === 'bird' ? 'is-active' : ''}}" aria-role="button" data-category="bird" catchtap="selectCorgiCategory">小鸟互动</view>
-            <view id="osmanthus-backdrop-toggle" class="corgi-tab" aria-role="button" catchtap="toggleOsmanthusBackdrop" hover-class="corgi-pressed">{{osmanthusBackdropActive ? '切回柯基' : '桂花鸟背景'}}</view>
-            <view id="corgi-tab-adopt" class="corgi-tab" aria-role="button" catchtap="onOpenAdoptFromMenu" hover-class="corgi-pressed">领养</view>
-        </view>
-        <view wx:if="{{corgiCategory === 'work'}}" class="corgi-jobs">
-            <view wx:for="{{corgiJobs}}" wx:key="key" id="corgi-job-{{item.key}}" class="corgi-job-card" data-job="{{item.key}}" aria-role="button" aria-label="{{item.label}}" catchtap="selectCorgiJob" hover-class="corgi-pressed">
-                <image class="corgi-job-thumb" src="{{item.photos[0]}}" mode="aspectFit"></image>
-                <text class="corgi-job-name">{{item.label}}</text>
+    <view wx:if="{{!corgiJob}}" class="v2-menu-card">
+        <view class="v2-menu-grid">
+            <view class="v2-menu-item" catchtap="openMenuPhoto" hover-class="ui-hover">
+                <image class="v2-menu-icon-img" src="/assets/ui-icons/menu-photo.png" mode="aspectFit"></image>
+                <text class="v2-menu-label">拍照打卡</text>
             </view>
-            <view id="corgi-work-menu-close" class="corgi-job-dismiss" aria-role="button" catchtap="toggleCorgiMenu">收起</view>
-        </view>
-        <view wx:else class="corgi-grid">
-            <view wx:for="{{corgiActions}}" wx:key="key" id="corgi-{{item.key}}" class="corgi-choice" role="button"
-                aria-label="{{item.key === 'close' ? '收起互动' : item.label}}" data-key="{{item.key}}" catchtap="playCorgiAction" hover-class="corgi-pressed">
-                <view class="corgi-disc {{item.key === 'close' ? 'corgi-disc-close' : ''}}"><view class="corgi-symbol ci-{{item.icon || item.key}}"></view></view>
-                <text class="corgi-label">{{item.label}}</text>
+            <view wx:if="{{!hideShopEntry}}" class="v2-menu-item" catchtap="openMenuShop" hover-class="ui-hover">
+                <image class="v2-menu-icon-img" src="/assets/navigation/nest-navigation/shop.png" mode="aspectFit"></image>
+                <text class="v2-menu-label">商店</text>
+            </view>
+            <view class="v2-menu-item" catchtap="openMenuSupply" hover-class="ui-hover">
+                <image class="v2-menu-icon-img" src="/assets/ui-icons/menu-supply.png" mode="aspectFit"></image>
+                <text class="v2-menu-label">补给站</text>
+            </view>
+            <view class="v2-menu-item" catchtap="openMenuActivities" hover-class="ui-hover">
+                <image class="v2-menu-icon-img" src="/assets/ui-icons/menu-activity.png" mode="aspectFit"></image>
+                <text class="v2-menu-label">小鸟活动</text>
+            </view>
+            <view class="v2-menu-item" catchtap="openMenuSettings" hover-class="ui-hover">
+                <image class="v2-menu-icon-img" src="/assets/ui-icons/menu-settings.png" mode="aspectFit"></image>
+                <text class="v2-menu-label">设置</text>
             </view>
         </view>
     </view>
+
     <view wx:else class="corgi-work-view" style="bottom:{{(layout.tabBarHeight || 149) + 8}}rpx;top:{{layout.hudTop || 124}}rpx">
         <view class="corgi-work-album">
             <view class="corgi-work-toolbar">
@@ -128,6 +131,7 @@
             </view>
         </view>
     </view>
+
 </block>
 
 <!-- 浮层放在场景容器之外，避免被 .nest 的 overflow:hidden 裁剪 -->

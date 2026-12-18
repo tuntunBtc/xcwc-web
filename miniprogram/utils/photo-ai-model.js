@@ -277,12 +277,17 @@ async function generateDoodleCheckin(platform, options) {
     }
     let localPath = '';
     let isRemote = false;
-    try {
-        localPath = await downloadGeneratedImage(platform, imageUrl);
-    } catch {
-        // 若生成图域名尚未加入 downloadFile 合法域名，先直接展示远程图，避免阻断预览。
+    if (options && options.skipDownload) {
         localPath = imageUrl;
         isRemote = true;
+    } else {
+        try {
+            localPath = await downloadGeneratedImage(platform, imageUrl);
+        } catch {
+            // 若生成图域名尚未加入 downloadFile 合法域名，先直接展示远程图，避免阻断预览。
+            localPath = imageUrl;
+            isRemote = true;
+        }
     }
     return {
         localPath,

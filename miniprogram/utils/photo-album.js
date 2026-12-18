@@ -70,9 +70,14 @@ function fileMissing(error) {
     return error && (error.code === 'ENOENT' || /\bENOENT\b|no such file or directory/i.test(String(error.errMsg || error.message || error)));
 }
 
+function isRemoteUrl(path) {
+    return typeof path === 'string' && /^https?:\/\//i.test(path);
+}
+
 function visibleInAlbum(row) {
     if (row.stage === 'files-pending') return false;
     if (row.stage !== 'delete-pending') return true;
+    if (isRemoteUrl(row.image)) return true;
     // 原图未能删除时，保留仍可查看的合照。合照文件已移除则不显示失效卡片。
     try { fs().accessSync(row.image); }
     catch (error) { return !fileMissing(error); }
@@ -80,7 +85,7 @@ function visibleInAlbum(row) {
 }
 
 function removeFile(path) {
-    if (!path) return true;
+    if (!path || isRemoteUrl(path)) return true;
     try { fs().unlinkSync(path); return true; }
     catch (error) { return fileMissing(error); }
 }
@@ -166,11 +171,13 @@ function replaceRow(rows, updated) {
 }
 
 function finishReward(rows, row, store, replayed) {
-    try {
-        fs().accessSync(row.image);
-        fs().accessSync(row.original);
-    } catch (error) {
-        return storageError('本机照片不可用，收藏结果尚未确认');
+    if (!isRemoteUrl(row.image)) {
+        try {
+            fs().accessSync(row.image);
+            if (row.original) fs().accessSync(row.original);
+        } catch (error) {
+            return storageError('本机照片不可用，收藏结果尚未确认');
+        }
     }
     var result = store.photoReward(row.id, row.digest, row.createdAt);
     if (result.error) return storageError('合照已保存，叽分尚未确认，请原样重试');
@@ -223,23 +230,26 @@ function create(payload, store) {
         new Set(payload.birdIds).size !== payload.birdIds.length) {
         return Promise.resolve({ error: 'INVALID_BIRDS', message: '请选择 1–3 只已领取的小鸟' });
     }
-    // 与 H5 一致：提交时二次核对出镜小鸟仍是本机已领取实体，不按前缀推断。
-    var snapshot = store.snapshot();
-    if (snapshot.error) return Promise.resolve(storageError('本机领取记录读取失败，请原样重试'));
-    var state = snapshot.data ? snapshot.data.snapshot : null;
-    var ownedIds = state && state.pets ? state.pets.map(function (p) { return p.petId; }) : [];
-    if (!ownedIds.length || payload.birdIds.some(function (id) { return ownedIds.indexOf(id) < 0; })) {
-        return Promise.resolve({ error: 'INVALID_BIRDS', message: '账号或小鸟已变化，请重新选择' });
+    // 与 H5 一致：提交时二次核对出镜小鸟仍是本机已领取实体，不按前缀推断；AI 涂鸦合照支持免领养体验鸟直接保存到合照记录。
+    if (payload.styleId !== 'ai-doodle') {
+        var snapshot = store.snapshot();
+        if (snapshot.error) return Promise.resolve(storageError('本机领取记录读取失败，请原样重试'));
+        var state = snapshot.data ? snapshot.data.snapshot : null;
+        var ownedIds = state && state.pets ? state.pets.map(function (p) { return p.petId; }) : [];
+        if (!ownedIds.length || payload.birdIds.some(function (id) { return ownedIds.indexOf(id) < 0; })) {
+            return Promise.resolve({ error: 'INVALID_BIRDS', message: '账号或小鸟已变化，请重新选择' });
+        }
     }
+    var remoteImage = isRemoteUrl(payload.imagePath);
     var row = existing || {
         id: id,
         label: String(payload.label || '在路上').slice(0, 20),
         createdAt: payload.createdAt || Date.now(),
         reward: 0,
-        digest: payload.digest,
+        digest: payload.digest || '',
         outputHash: payload.outputHash || '',
-        image: dir() + '/work-' + id + '.jpg',
-        original: dir() + '/orig-' + id + '.bin',
+        image: remoteImage ? payload.imagePath : (dir() + '/work-' + id + '.jpg'),
+        original: remoteImage ? '' : (dir() + '/orig-' + id + '.bin'),
         birdIds: payload.birdIds.slice(),
         styleId: payload.styleId || 'natural',
         stage: 'files-pending',
@@ -249,12 +259,14 @@ function create(payload, store) {
         rows = rows.concat([row]);
         if (!writeRows(rows)) return Promise.resolve(storageError('本机相册资料写入失败，请原样重试'));
     }
-    try {
-        copyIntoAlbum(payload.imagePath, row.image);
-        copyIntoAlbum(payload.originalPath, row.original);
-    } catch (error) {
-        if (removeFiles(row)) writeRows(rows.filter(function (item) { return item.id !== id; }));
-        return Promise.resolve(storageError('本机相册保存失败，请检查手机空间后原样重试'));
+    if (!remoteImage) {
+        try {
+            copyIntoAlbum(payload.imagePath, row.image);
+            if (payload.originalPath && row.original) copyIntoAlbum(payload.originalPath, row.original);
+        } catch (error) {
+            if (removeFiles(row)) writeRows(rows.filter(function (item) { return item.id !== id; }));
+            return Promise.resolve(storageError('本机相册保存失败，请检查手机空间后原样重试'));
+        }
     }
     row = Object.assign({}, row, { stage: 'reward-pending' });
     rows = replaceRow(rows, row);

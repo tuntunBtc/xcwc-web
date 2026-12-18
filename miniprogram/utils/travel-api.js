@@ -69,6 +69,10 @@ function fetchActivityDetail(id) {
     return requestJson('GET', '/activities/' + encodeURIComponent(id), null, false);
 }
 
+function persistAiPhoto(imageUrl) {
+    return requestJson('POST', '/me/ai-photos/persist', { imageUrl }, true);
+}
+
 module.exports = {
     fetchTravelStatus,
     sendCannedFood,
@@ -76,4 +80,5 @@ module.exports = {
     claimSouvenir,
     fetchActivities,
     fetchActivityDetail,
+    persistAiPhoto,
 };

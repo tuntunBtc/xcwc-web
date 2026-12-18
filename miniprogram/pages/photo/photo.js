@@ -8,6 +8,10 @@ const cloudUI = require('../../utils/cloud-ui');
 const album = require('../../utils/photo-album');
 const model = require('../../utils/photo-model');
 const photoAi = require('../../utils/photo-ai-model');
+let travelApi = null;
+try { travelApi = require('../../utils/travel-api'); } catch (_) {}
+let soundPrefs = null;
+try { soundPrefs = require('../../utils/sound-prefs'); } catch (_) {}
 const diaryPhotoStore = require('../../utils/diary-photo-store');
 const safeArea = require('../../utils/safe-area');
 
@@ -83,6 +87,8 @@ function systemAlbumAuthorization() {
 
 Page(cloudUI.page({
     data: {
+        navTop: 44,
+        navHeight: 36,
         topInset: 176,
         viewportHeight: 1334,
         toastBottom: 240,
@@ -220,7 +226,10 @@ Page(cloudUI.page({
 
     updateViewport() {
         const bottomInset = bottomInsetRpx();
+        const rect = typeof wx.getMenuButtonBoundingClientRect === 'function' ? wx.getMenuButtonBoundingClientRect() : null;
         this.setData({
+            navTop: rect && rect.height > 0 ? rect.top : 44,
+            navHeight: rect && rect.height > 0 ? rect.height : 36,
             topInset: safeArea.readTopInsetRpx(),
             viewportHeight: safeArea.readViewportRpx(),
             toastBottom: 149 + bottomInset + 48,
@@ -257,6 +266,74 @@ Page(cloudUI.page({
     },
 
     noop() {},
+
+    onQuickCapture() {
+        if (this.unloaded || this.busy || this.choosingPhoto || this.readingPhoto || this.data.aiGenerating) return;
+        const account = store.status()?.userId || store.snapshot()?.data?.snapshot?.userId || '';
+        if (!account) {
+            this.showToast('请先回小窝登录微信后再拍照打卡');
+            return;
+        }
+        if (typeof wx.chooseMedia !== 'function') {
+            this.showToast('当前微信版本不支持拍照或选图，请更新微信后重试');
+            return;
+        }
+        const request = {};
+        this.choosingPhoto = request;
+        const finish = handler => result => {
+            if (this.choosingPhoto !== request) return;
+            this.choosingPhoto = false;
+            if (!this.unloaded) handler(result);
+        };
+        wx.chooseMedia({
+            count: 1,
+            mediaType: ['image'],
+            sourceType: ['camera', 'album'],
+            sizeType: ['original'],
+            success: finish(res => {
+                const file = res && res.tempFiles && res.tempFiles[0];
+                if (!file || !file.tempFilePath) {
+                    this.showToast('没有打开照片，请再试一次');
+                    return;
+                }
+                if (file.size && Number(file.size) > 15 * 1024 * 1024) {
+                    this.showToast('照片超过 15 MB，换一张小一点的吧');
+                    return;
+                }
+                const launchAi = (width, height) => {
+                    if (this.unloaded) return;
+                    this.photoPath = file.tempFilePath;
+                    this.photo = { width: width || 0, height: height || 0 };
+                    this.uploaded = true;
+                    this.setData({ uploaded: true, uploadThumb: file.tempFilePath });
+                    this.onGenerateAiDoodle();
+                };
+                if (typeof wx.getImageInfo === 'function') {
+                    wx.getImageInfo({
+                        src: file.tempFilePath,
+                        success: info => launchAi(info && info.width, info && info.height),
+                        fail: () => launchAi(0, 0),
+                    });
+                } else {
+                    launchAi(0, 0);
+                }
+            }),
+            fail: finish(error => {
+                const message = mediaErrorMessage(error);
+                if (message.includes('cancel')) return;
+                const privacyHint = privacyErrorHint(error, message);
+                if (privacyHint) this.showToast(privacyHint);
+                else if (isMediaPermissionError(message)) this.showToast('请检查相册或相机权限后再试');
+                else this.showToast('没有打开照片，请再试一次');
+            }),
+        });
+    },
+
+    onOpenAr() {
+        const firstSelected = Array.isArray(this.selected) && this.selected.length ? this.selected[0] : '';
+        const query = firstSelected ? ('?birdId=' + encodeURIComponent(firstSelected)) : '';
+        wx.navigateTo({ url: '/pages/nest-ar/nest-ar' + query });
+    },
 
     // ---------- 顶部与提示 ----------
     onBack() {
@@ -1055,11 +1132,13 @@ Page(cloudUI.page({
     },
 
     playShutter() {
+        if (soundPrefs?.isMuted?.()) return;
         try {
             if (!this.audio) {
                 this.audio = wx.createInnerAudioContext();
                 this.audio.src = '/pages/photo/assets/shutter.mp3';
             }
+            this.audio.volume = soundPrefs ? soundPrefs.effectVolume(0.85) : 0.3;
             this.audio.stop();
             this.audio.play();
         } catch (error) { /* 音频不可用时主流程继续 */ }
@@ -1196,46 +1275,63 @@ Page(cloudUI.page({
                 photoWidth: this.photo ? this.photo.width : 0,
                 photoHeight: this.photo ? this.photo.height : 0,
                 bird,
+                skipDownload: true,
             });
             if (this.unloaded || generation !== store.getExperienceGeneration()) return;
             this.recordAiDoodleQuota(account);
-            let savedImage = aiResult.localPath;
-            let note = '✨ AI 涂鸦合照 · 可保存到系统相册';
-            if (!aiResult.isRemote) {
+            // 直接通过服务端转存至自有白名单 OSS（https://assets.xinchengip.com/bird/v1/oss/uploads/...），
+            // 不再在前端调用 wx.downloadFile 下载腾讯云临时域名。
+            let albumImageUrl = aiResult.remoteUrl || aiResult.localPath || '';
+            let note = '✨ AI 涂鸦合照 · 已保存到合照记录';
+            if (aiResult.remoteUrl && typeof travelApi?.persistAiPhoto === 'function') {
                 try {
+                    const persisted = await travelApi.persistAiPhoto(aiResult.remoteUrl);
+                    if (persisted && persisted.url) {
+                        albumImageUrl = persisted.url;
+                    }
+                } catch (_) {
+                    // 服务端转存偶发异常时回退使用原图地址，仍写入合照记录
+                    albumImageUrl = aiResult.remoteUrl || aiResult.localPath || '';
+                }
+            }
+            let savedImage = albumImageUrl;
+            let savedToAlbum = false;
+            if (albumImageUrl) {
+                try {
+                    const isRemotePath = /^https?:\/\//i.test(String(albumImageUrl));
                     const digest = await album.digestOf(this.photoPath);
-                    const outputHash = await album.digestOf(aiResult.localPath);
+                    const outputHash = isRemotePath ? ('oss:' + albumImageUrl.slice(-36)) : await album.digestOf(albumImageUrl);
                     const saved = await album.create({
                         id: album.requestId(),
-                        imagePath: aiResult.localPath,
-                        originalPath: this.photoPath,
-                        digest,
-                        outputHash,
-                        birdIds: [bird.id],
+                        imagePath: albumImageUrl,
+                        originalPath: isRemotePath ? '' : this.photoPath,
+                        digest: digest || ('ai:' + Date.now()),
+                        outputHash: outputHash || ('out:' + Date.now()),
+                        birdIds: [bird.id || 'ai-bird'],
                         styleId: 'ai-doodle',
                         label,
                         createdAt: Date.now(),
                     }, store);
                     if (!this.unloaded && saved && !saved.error && saved.item) {
                         savedImage = saved.item.image;
-                        note = '✨ AI 涂鸦合照 · 已收藏到打卡相册';
+                        savedToAlbum = true;
                         this.loadAlbum();
+                    } else if (saved && saved.message) {
+                        note = '✨ AI 涂鸦合照 · ' + saved.message;
                     }
-                } catch { /* 本地相册满或不可用时仍可直接大图预览并保存到系统相册 */ }
+                } catch (_) {
+                    note = '✨ AI 涂鸦合照 · 可保存到手机相册';
+                }
             }
             if (this.unloaded || generation !== store.getExperienceGeneration()) return;
-            const inDiary = await this.syncPhotoToDiary(savedImage, bird, 'ai_doodle', label);
-            if (inDiary) {
-                note = '✨ AI 涂鸦合照 · 已加入今天的小鸟日记';
-            }
             this.openViewer(savedImage, {
                 label,
                 createdAt: Date.now(),
                 note,
                 bird,
-                inDiary,
+                inDiary: false,
             });
-            this.showToast(inDiary ? '已生成并加入今天的小鸟日记 ✨' : 'AI 涂鸦合照生成成功 ✨');
+            this.showToast(savedToAlbum ? '已生成并保存到合照记录 ✨' : 'AI 涂鸦合照生成成功 ✨');
         } catch (error) {
             if (!this.unloaded) {
                 this.showToast(error?.message || 'AI 涂鸦合照生成失败，请稍后重试');
@@ -1560,13 +1656,17 @@ Page(cloudUI.page({
 
     renderGallery() {
         const total = this.albumTotal;
-        const shown = this.data.albumExpanded ? this.entries : this.entries.slice(0, 4);
-        const cards = shown.map(function (entry) {
+        const sorted = (this.entries || []).slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        const cards = sorted.map(function (entry) {
+            const ts = Number(entry.createdAt) || Date.now();
+            const d = new Date(ts + 8 * 3600000);
+            const polaroidDate = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
             return {
                 id: entry.id,
                 label: entry.label,
                 image: entry.image,
                 dateText: model.formatDate(entry.createdAt),
+                polaroidDate,
                 badge: entry.reward === 1 ? '+1 叽分' : '已收藏',
             };
         });

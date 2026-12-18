@@ -14,6 +14,9 @@ const nestInteractions = require('../../utils/nest-interactions');
 const nestFoot = require('../../utils/nest-foot');
 const cloudUI = require('../../utils/cloud-ui');
 const werun = require('../../utils/werun');
+const travelApi = require('../../utils/travel-api');
+let soundPrefs = null;
+try { soundPrefs = require('../../utils/sound-prefs'); } catch (_) {}
 const { presentSpark, sparkNotice } = require('./spark');
 const { createButtonArt } = require('../../utils/nest-button-art');
 const { ORIOLE_AVATAR, birdAvatar, isOriole, isOsmanthus } = require('../../utils/bird-preview-art');
@@ -110,6 +113,11 @@ Page(cloudUI.page({
         corgiClips: [],
         corgiPlaying: false,
         corgiMenuOpen: false,
+        liveClockText: '',
+        travelHomeState: 'AT_HOME',
+        travelTrip: null,
+        pendingGiftCount: 0,
+        soundMuted: false,
         corgiJobs: CORGI_JOBS,
         corgiJob: null,
         corgiWorkIndex: 0,
@@ -782,7 +790,10 @@ Page(cloudUI.page({
 
     onLoad() {
         const account = wx.getAccountInfoSync && wx.getAccountInfoSync();
-        this.setData({ canPreviewBirds: account?.miniProgram?.envVersion === 'develop' });
+        this.setData({
+            canPreviewBirds: account?.miniProgram?.envVersion === 'develop',
+            soundMuted: Boolean(soundPrefs?.isMuted?.()),
+        });
         this.buttonArt = createButtonArt(this, wx, config.NEST_BUTTONS_IMAGE_URL);
         this.statusTimer = null;
         this.currentBirdCode = '';
@@ -818,10 +829,103 @@ Page(cloudUI.page({
         this.recalcSheetMask();
     },
 
+    startLiveClock() {
+        const tick = () => {
+            const d = new Date(Date.now() + 8 * 3600000);
+            const text = d.toISOString().slice(0, 19).replace('T', ' ');
+            if (this.data.liveClockText !== text) this.setData({ liveClockText: text });
+        };
+        tick();
+        if (this.liveClockTimer) clearInterval(this.liveClockTimer);
+        this.liveClockTimer = setInterval(tick, 1000);
+    },
+
+    syncTravelHomeState() {
+        if (typeof travelApi?.fetchTravelStatus !== 'function') return;
+        const status = store.status?.();
+        if (!status?.signedIn) {
+            this.setData({ travelHomeState: 'AT_HOME', travelTrip: null, pendingGiftCount: 0 });
+            return;
+        }
+        const snap = store.snapshot?.()?.data?.snapshot || {};
+        const petId = this.data.previewBird?.characterId || snap.petId || '';
+        let todaySteps = 0;
+        try {
+            const cached = wx.getStorageSync('xcwh_last_werun_steps');
+            const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+            if (cached && cached.date === today && (!cached.userId || cached.userId === status.userId)) {
+                todaySteps = Number(cached.steps) || 0;
+            }
+        } catch (_) {}
+        travelApi.fetchTravelStatus({ petId, todaySteps, allowAutoDepart: true }).then(res => {
+            if (!this.cloudVisible) return;
+            const homeState = res?.homeState || 'AT_HOME';
+            const trip = res?.trip || null;
+            this.setData({
+                travelHomeState: homeState,
+                travelTrip: trip,
+                pendingGiftCount: res?.pendingGiftCount || 0,
+            });
+            try {
+                wx.setStorageSync('xcwh_active_travel_trip_v1', {
+                    userId: status.userId || '',
+                    petId,
+                    homeState,
+                    trip,
+                    todayStepsSpent: res?.todayStepsSpent || 0,
+                    availableSteps: res?.availableSteps || 0,
+                    updatedAt: Date.now(),
+                });
+            } catch (_) {}
+        }).catch(() => {});
+    },
+
+    openNestDiary() {
+        this.onTool({ currentTarget: { dataset: { key: 'diary' } } });
+    },
+    openMenuDiary() {
+        this.toggleCorgiMenu();
+        this.onTool({ currentTarget: { dataset: { key: 'diary' } } });
+    },
+    openMenuPhoto() {
+        this.toggleCorgiMenu();
+        wx.navigateTo({ url: '/pages/photo/photo' });
+    },
+    openMenuShop() {
+        this.toggleCorgiMenu();
+        if (typeof this.openNestShop === 'function') this.openNestShop();
+    },
+    openMenuSupply() {
+        this.toggleCorgiMenu();
+        wx.navigateTo({ url: '/pages/travel/supply' });
+    },
+    openMenuActivities() {
+        this.toggleCorgiMenu();
+        wx.navigateTo({ url: '/pages/travel/activities' });
+    },
+    openMenuSettings() {
+        this.toggleCorgiMenu();
+        wx.navigateTo({ url: '/pages/travel/settings' });
+    },
+    openTravelSouvenirs() {
+        wx.navigateTo({ url: '/pages/travel/souvenirs' });
+    },
+
     onShow() {
+        let hideShopEntry = false;
+        try {
+            hideShopEntry = wx.getAccountInfoSync?.()?.miniProgram?.envVersion === 'release';
+        } catch (_) {}
+        const soundMuted = Boolean(soundPrefs?.isMuted?.());
+        const showPatch = {};
+        if (this.data.hideShopEntry !== hideShopEntry) showPatch.hideShopEntry = hideShopEntry;
+        if (this.data.soundMuted !== soundMuted) showPatch.soundMuted = soundMuted;
+        if (Object.keys(showPatch).length) this.setData(showPatch);
         this.diaryBadgeRefreshAt = 0;
         this.birdSleepAnchorAt = Date.now();
+        this.startLiveClock();
         this.refresh();
+        this.syncTravelHomeState();
         if (this.data.osmanthusBackdropActive) this.showBirdClip(this.data.corgiAction);
         else this.showCorgiClip('idle');
         tabBar.syncSelected(this, 0);
@@ -869,6 +973,7 @@ Page(cloudUI.page({
     },
 
     clearTimers() {
+        if (this.liveClockTimer) { clearInterval(this.liveClockTimer); this.liveClockTimer = null; }
         if (this.statusTimer !== null) {
             clearInterval(this.statusTimer);
             this.statusTimer = null;
@@ -1099,14 +1204,28 @@ Page(cloudUI.page({
         this.idle.sync(this.data.packagedIdle, !!(suspended || this.data.diaryVideoVisible || this.data.motionPaused || this.data.storageUnavailable || feedbacking), birdId, this.data.packagedIdle);
     },
 
+    toggleSoundMute() {
+        const nextMuted = soundPrefs ? soundPrefs.toggleMuted() : !this.data.soundMuted;
+        this.setData({ soundMuted: nextMuted });
+        if (nextMuted) {
+            if (this.chirpAudio) {
+                try { this.chirpAudio.stop(); } catch (_) {}
+            }
+            this.syncIdle?.(false);
+        }
+        this.showToast(nextMuted ? '已静音' : '已开启声音');
+    },
+
     // 短鸟叫：与网页端 Web Audio 合成的轻量鸟叫等价，用 InnerAudioContext 播放。
     // 仅在用户手势（摸摸 / 喂食 / 添水 / 清洁 / 补给）内触发，不阻塞主流程。
     playChirp() {
+        if (this.data.soundMuted || soundPrefs?.isMuted?.()) return;
         try {
             if (!this.chirpAudio) {
                 this.chirpAudio = wx.createInnerAudioContext();
                 this.chirpAudio.src = '/assets/nest/chirp.mp3';
             }
+            this.chirpAudio.volume = soundPrefs ? soundPrefs.effectVolume(1) : 0.35;
             this.chirpAudio.stop();
             this.chirpAudio.play();
         } catch (error) { /* 音频不可用时主流程继续 */ }
@@ -1526,6 +1645,32 @@ Page(cloudUI.page({
         if (!this.data.hasBird || this.data.previewBird) {
             if (key !== 'food' && key !== 'water') return;
             const isFood = key === 'food';
+            const baseStats = (Array.isArray(this.data.stats) && this.data.stats.length)
+                ? this.data.stats
+                : STAT_META.map(meta => ({
+                    key: meta.key,
+                    label: meta.label,
+                    iconClass: meta.iconClass,
+                    percent: meta.key === 'mood' ? 80 : 50,
+                    text: (meta.key === 'mood' ? 80 : 50) + '%',
+                }));
+            let updatedVal = 0;
+            const nextStats = baseStats.map(item => {
+                const cur = Number.isFinite(item.percent) && item.text !== '—'
+                    ? item.percent
+                    : (item.key === 'mood' ? 80 : 50);
+                let next = cur;
+                if (isFood && item.key === 'hunger') {
+                    next = Math.min(100, cur + 25);
+                    updatedVal = next;
+                } else if (!isFood && item.key === 'water') {
+                    next = Math.min(100, cur + 25);
+                    updatedVal = next;
+                } else if (item.key === 'mood') {
+                    next = Math.min(100, cur + 5);
+                }
+                return { ...item, percent: next, text: next + '%' };
+            });
             if (isFood) this.triggerFeedFx();
             else this.triggerWaterFx();
             this.playChirp();
@@ -1534,10 +1679,12 @@ Page(cloudUI.page({
                 this.recordBirdTouch(false);
                 this.showBirdClip(clipKey);
             }
-            this.showToast(isFood ? '吃得香香的（免领养体验）' : '喝得饱饱的（免领养体验）');
+            this.showToast(isFood
+                ? `饱食 +25%（当前 ${updatedVal}%）`
+                : `水分 +25%（当前 ${updatedVal}%）`);
             if (this.previewNeedTimer) clearTimeout(this.previewNeedTimer);
             const nextNeed = isFood ? 'water' : 'food';
-            this.setData({ previewNeedHidden: true });
+            this.setData({ stats: nextStats, previewNeedHidden: true });
             this.previewNeedTimer = setTimeout(() => {
                 this.previewNeedTimer = null;
                 this.setData({ previewNeed: nextNeed, previewNeedHidden: false });

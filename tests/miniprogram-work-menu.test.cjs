@@ -15,6 +15,7 @@ function definition(relativeFile, registration, globals = {}) {
     const modules = {
         '../../utils/store': {},
         '../../utils/cloud-ui': { page: value => value },
+        '../../utils/travel-api': {},
     };
     let captured;
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {

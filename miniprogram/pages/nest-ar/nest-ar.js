@@ -9,8 +9,19 @@ const BIRDS = [
     { key: 'profile', label: '侧面精修', x: -0.13, z: -0.12 },
     { key: 'plush', label: '全身短绒', x: 0.13, z: -0.12 },
 ];
-const clamp = value => Math.min(0.55, Math.max(-0.55, value));
-const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+const MIN_SCALE = 0.4;
+const MAX_SCALE = 3.5;
+const clamp = value => Math.min(0.65, Math.max(-0.65, value));
+const clampScale = value => Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
+const touchPoint = touch => ({
+    x: Number.isFinite(touch?.clientX) ? touch.clientX : (Number.isFinite(touch?.pageX) ? touch.pageX : (Number(touch?.x) || 0)),
+    y: Number.isFinite(touch?.clientY) ? touch.clientY : (Number.isFinite(touch?.pageY) ? touch.pageY : (Number(touch?.y) || 0)),
+});
+const distance = touches => {
+    const a = touchPoint(touches[0]);
+    const b = touchPoint(touches[1]);
+    return Math.hypot(a.x - b.x, a.y - b.y);
+};
 
 function systemCameraDenied() {
     try {
@@ -24,7 +35,7 @@ Page({
     data: {
         top: 24, menuHeight: 32, renderWidth: 1, renderHeight: 1, models: [], birds: BIRDS, selected: 'original',
         mode: 'video', videoUrl: BIRD_VIDEO_URL, preparing: false, active: false, loaded: false, tracking: false, planeReady: false, placed: false,
-        stage: 'intro', hint: '',
+        stage: 'intro', hint: '', scalePercent: 100,
     },
 
     onLoad() {
@@ -129,7 +140,7 @@ Page({
         if (this.data.active || this.data.preparing || this.requesting) return;
         this.scale = 1;
         this.videoPosition = { x: 0, z: 0 };
-        this.setData({ mode: 'video', videoUrl: BIRD_VIDEO_URL, stage: 'intro', hint: '' });
+        this.setData({ mode: 'video', videoUrl: BIRD_VIDEO_URL, stage: 'intro', hint: '', scalePercent: 100 });
     },
 
     async mount() {
@@ -245,7 +256,7 @@ Page({
             this.setData({ hint: '这次没能摆放，请缓慢移动手机后再试一次。' });
             return;
         }
-        this.setData({ placed: true, hint: '' });
+        this.setData({ placed: true, hint: '', scalePercent: Math.round(this.scale * 100) });
         scene.zoom(this.scale);
         if (this.data.videoUrl) scene.moveVideo(this.videoPosition.x, this.videoPosition.z);
     },
@@ -267,48 +278,97 @@ Page({
         this.setData({ selected: event.currentTarget.dataset.key });
     },
 
+    applyScale(nextScale) {
+        const clamped = clampScale(nextScale);
+        const scene = this.selectComponent('#bird-xr');
+        if (scene?.zoom(clamped)) {
+            this.scale = clamped;
+            const scalePercent = Math.round(clamped * 100);
+            if (scalePercent !== this.data.scalePercent) this.setData({ scalePercent });
+            return true;
+        }
+        return false;
+    },
+
+    zoomIn() {
+        if (!this.data.placed) return;
+        this.drag = null;
+        this.applyScale(this.scale * 1.25);
+    },
+
+    zoomOut() {
+        if (!this.data.placed) return;
+        this.drag = null;
+        this.applyScale(this.scale / 1.25);
+    },
+
+    resetZoom() {
+        if (!this.data.placed) return;
+        this.drag = null;
+        this.applyScale(1);
+    },
+
     dragStart(event) {
         if (!this.data.placed) return;
         this.drag = null;
-        if (event.touches.length === 2) {
-            const span = distance(event.touches);
-            if (span > 0) this.drag = { span, scale: this.scale };
+        const touches = event?.touches || [];
+        if (touches.length >= 2) {
+            const span = distance(touches);
+            if (span > 2) this.drag = { span, scale: this.scale };
             return;
         }
-        if (event.touches.length !== 1) return;
+        if (touches.length !== 1) return;
         const video = Boolean(this.data.videoUrl);
         const key = this.data.selected;
         const position = video ? this.videoPosition : this.positions.get(key);
         if (!position) return;
-        const touch = event.touches[0];
-        this.drag = { key, video, position, x: touch.clientX, y: touch.clientY };
+        const pt = touchPoint(touches[0]);
+        this.drag = { key, video, position, x: pt.x, y: pt.y };
     },
 
     dragMove(event) {
-        if (!this.drag) return;
+        if (!this.data.placed) return;
+        const touches = event?.touches || [];
         const scene = this.selectComponent('#bird-xr');
-        if (this.drag.span && event.touches.length === 2) {
-            const scale = Math.max(0.45, Math.min(1.8, this.drag.scale * distance(event.touches) / this.drag.span));
-            if (scene?.zoom(scale)) this.scale = scale;
+        // 安卓触屏做双指缩放时，常先收到单指 touchstart，再收到双指 touchmove；
+        // 检测到 >=2 根手指时无缝切入双指捏合态，不再丢弃手势。
+        if (touches.length >= 2) {
+            const currentSpan = distance(touches);
+            if (currentSpan <= 2) return;
+            if (!this.drag || !this.drag.span) {
+                this.drag = { span: currentSpan, scale: this.scale };
+                return;
+            }
+            const nextScale = this.drag.scale * currentSpan / this.drag.span;
+            this.applyScale(nextScale);
             return;
         }
-        if (this.drag.span || event.touches.length !== 1) {
+        if (!this.drag || this.drag.span || touches.length !== 1) {
             this.drag = null;
             return;
         }
-        const touch = event.touches[0];
+        const pt = touchPoint(touches[0]);
         const { key, video, position, x, y } = this.drag;
-        const next = scene?.dragPosition(position, touch.clientX - x, touch.clientY - y, this.viewport);
+        const next = scene?.dragPosition(position, pt.x - x, pt.y - y, this.viewport);
         if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.z)) return;
         const moved = { x: clamp(next.x), z: clamp(next.z) };
         if (video ? scene?.moveVideo(moved.x, moved.z) : scene?.move(key, moved.x, moved.z)) {
             if (video) this.videoPosition = moved;
             else this.positions.set(key, moved);
-            this.drag = { key, video, position: moved, x: touch.clientX, y: touch.clientY };
+            this.drag = { key, video, position: moved, x: pt.x, y: pt.y };
         }
     },
 
-    dragEnd() { this.drag = null; },
+    dragEnd(event) {
+        const touches = event?.touches || [];
+        if (touches.length >= 2 && this.data.placed) {
+            const span = distance(touches);
+            this.drag = span > 2 ? { span, scale: this.scale } : null;
+            return;
+        }
+        // 双指松开剩一指时清空，避免松手瞬间误触发大幅位移
+        this.drag = null;
+    },
 
     photoActions() {
         if (!this.data.placed || this.capturing) return;

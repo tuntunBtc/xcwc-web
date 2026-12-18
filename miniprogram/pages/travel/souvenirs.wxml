@@ -1,0 +1,90 @@
+<view class="souvenir-page">
+  <view class="nav-bar" style="padding-top:{{navTop}}px;height:{{navHeight}}px;">
+    <view class="nav-back" bindtap="goBack">‹</view>
+    <text class="nav-title">旅行特产</text>
+  </view>
+
+  <view class="hero-bubble">
+    <image class="hero-bird-img" src="/pages/travel/assets/bird-travel.png" mode="aspectFit" />
+    <view class="bubble-box">这是我旅行时带回的各地特产，送给你！</view>
+  </view>
+
+  <view wx:if="{{error}}" class="error-banner" bindtap="loadData">{{error}}（轻点重试）</view>
+
+  <view class="section-head">
+    <image class="section-icon" src="/assets/ui-icons/gift-brown.png" mode="aspectFit" />
+    <text>待领取 ({{pending.length}})</text>
+  </view>
+  <view wx:if="{{pending.length}}" class="pending-list">
+    <view wx:for="{{pending}}" wx:key="id" class="pending-card">
+      <image wx:if="{{item.imageUrl}}" class="pending-thumb" src="{{item.imageUrl}}" mode="aspectFill" />
+      <view wx:else class="pending-icon">{{item.icon}}</view>
+      <view class="pending-info">
+        <text class="pending-name">{{item.name}}</text>
+        <text class="pending-meta">{{item.tier === 'specialty' ? '各地特产' : '穷游小物件'}} · {{item.cityName || '旅途中'}}</text>
+      </view>
+      <view class="claim-btn" data-id="{{item.id}}" bindtap="onClaim">
+        <text>领取</text>
+        <view class="red-dot"></view>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty-tip">暂时还没有待领取的旅行礼物，等小鸟下次出门寄给你吧~</view>
+
+  <view class="divider"></view>
+
+  <view class="atlas-header">
+    <view class="section-head atlas-head">
+      <image class="section-icon" src="/assets/ui-icons/gift-brown.png" mode="aspectFit" />
+      <text>特产图鉴 ({{unlockedCount}} / {{totalCount}})</text>
+    </view>
+    <view class="filter-tabs">
+      <view class="filter-tab {{tierFilter === 'all' ? 'is-active' : ''}}" data-tier="all" bindtap="onFilterTap">全部</view>
+      <view class="filter-tab {{tierFilter === 'specialty' ? 'is-active' : ''}}" data-tier="specialty" bindtap="onFilterTap">各地特产</view>
+      <view class="filter-tab {{tierFilter === 'poor' ? 'is-active' : ''}}" data-tier="poor" bindtap="onFilterTap">小物件</view>
+    </view>
+  </view>
+
+  <view wx:if="{{visibleCatalog.length}}" class="grid">
+    <view
+      wx:for="{{visibleCatalog}}"
+      wx:key="souvenirId"
+      class="grid-cell {{item.unlocked ? 'is-unlocked' : 'is-locked'}}"
+      data-index="{{index}}"
+      bindtap="onSlotTap"
+    >
+      <view wx:if="{{item.ownedCount > 1}}" class="count-badge">×{{item.ownedCount}}</view>
+      <view wx:if="{{!item.unlocked}}" class="lock-badge">未解锁</view>
+      <image
+        wx:if="{{item.imageUrl}}"
+        class="cell-img {{item.unlocked ? '' : 'is-gray'}}"
+        src="{{item.imageUrl}}"
+        mode="aspectFill"
+      />
+      <text wx:else class="cell-emoji {{item.unlocked ? '' : 'is-gray'}}">{{item.icon}}</text>
+      <text class="cell-name">{{item.name}}</text>
+      <text class="cell-tag {{item.tier === 'poor' ? 'is-poor' : ''}}">{{item.tier === 'poor' ? '小物件' : '特产'}}</text>
+    </view>
+  </view>
+  <view wx:else class="empty-tip">暂无特产图鉴数据</view>
+
+  <view wx:if="{{detail}}" class="modal-mask" bindtap="closeDetail">
+    <view class="modal-card" catchtap="noop">
+      <view class="modal-close" bindtap="closeDetail">×</view>
+      <image
+        wx:if="{{detail.imageUrl}}"
+        class="detail-img {{detail.unlocked ? '' : 'is-gray'}}"
+        src="{{detail.imageUrl}}"
+        mode="aspectFit"
+      />
+      <view wx:else class="detail-emoji {{detail.unlocked ? '' : 'is-gray'}}">{{detail.icon}}</view>
+      <text class="detail-name">{{detail.name}}</text>
+      <text class="detail-meta">
+        {{detail.tier === 'specialty' ? '各地特产' : '穷游小物件'}} · {{detail.cityName || '旅途中'}}{{detail.unlocked && detail.latestObtainedDate ? ' · ' + detail.latestObtainedDate : ''}}
+      </text>
+      <view wx:if="{{!detail.unlocked}}" class="detail-lock-tip">尚未解锁 · 小鸟出门旅行后有机会带回给你</view>
+      <view wx:elif="{{detail.ownedCount > 0}}" class="detail-owned-tip">已收藏 {{detail.ownedCount}} 次</view>
+      <text class="detail-desc">{{detail.description || '小鸟一路小心翼翼带回来的纪念品~'}}</text>
+    </view>
+  </view>
+</view>

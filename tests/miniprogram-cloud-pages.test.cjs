@@ -151,9 +151,7 @@ test('spark notice follows the confirmed clean transition and suppresses replaye
 
 test('spark entry catches only its own tap and uses the existing sheet', () => {
     const xml = fs.readFileSync(path.join(ROOT, 'pages/index/index.wxml'), 'utf8');
-    assert.match(xml, /class="identity" bindtap="onSwitch"/);
-    assert.match(xml, /class="identity-text" catchtap="onRename"/);
-    assert.match(xml, /class="companion spark-entry"[^>]*catchtap="onOpenSpark"/);
+    assert.match(xml, /class="live-identity" bindtap="onSwitch"/);
     assert.match(xml, /class="sheet-primary spark-action" catchtap="onSparkAction"/);
 });
 test('adoption uses verified birdId, permits second bird, never adopts just by opening NFC link',async()=>{

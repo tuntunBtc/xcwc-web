@@ -1,0 +1,33 @@
+<view class="act-page">
+  <view class="nav-bar" style="padding-top:{{navTop}}px;height:{{navHeight}}px;">
+    <view class="nav-back" bindtap="goBack">‹</view>
+    <text class="nav-title">小鸟活动</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="state-box">正在加载最新活动…</view>
+  <view wx:elif="{{error}}" class="state-box" bindtap="loadList">{{error}}（点击重试）</view>
+  <view wx:elif="{{!items.length}}" class="state-box">暂时还没有进行中的小鸟活动，敬请期待~</view>
+  <view wx:else class="act-list">
+    <view wx:for="{{items}}" wx:key="id" class="act-card" data-id="{{item.id}}" bindtap="openDetail">
+      <image wx:if="{{item.coverUrl}}" class="act-cover" src="{{item.coverUrl}}" mode="aspectFill" />
+      <view class="act-body">
+        <text class="act-title">{{item.title}}</text>
+        <text wx:if="{{item.summary}}" class="act-summary">{{item.summary}}</text>
+        <text class="act-time">{{item.timeText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{detail}}" class="detail-mask" bindtap="closeDetail">
+    <view class="detail-sheet" catchtap="noop">
+      <view class="detail-head">
+        <text class="detail-title">{{detail.title}}</text>
+        <view class="detail-close" bindtap="closeDetail">×</view>
+      </view>
+      <scroll-view scroll-y class="detail-scroll">
+        <image wx:if="{{detail.coverUrl}}" class="detail-cover" src="{{detail.coverUrl}}" mode="widthFix" />
+        <rich-text class="detail-rich" nodes="{{detail.contentHtml}}" />
+      </scroll-view>
+    </view>
+  </view>
+</view>

@@ -80,6 +80,7 @@
           </view>
         </view>
         <button wx:if="{{!paperEditing && paperOverflow}}" class="folio-read-full" catchtap="openPaperFull">读全文</button>
+        <button wx:if="{{!ownerFace && !paperEditing && showHelpSupplyBtn}}" id="notebook-help-supply" class="folio-supply-btn" catchtap="openCannedModal">去寄补给 ›</button>
         <button wx:if="{{!paperEditing}}" id="notebook-note" class="folio-bubble-btn" catchtap="openPaperNote" aria-label="{{ownerFace ? '查看小鸟给我的留言' : '给小鸟留言'}}">
           <image src="./assets/notebook-bubble.png" mode="aspectFit" />
           <text wx:if="{{ownerFace ? ownerUnread : letterUnread}}" class="folio-unread-count">{{ownerFace ? ownerUnread : letterUnread}}</text>
@@ -125,19 +126,18 @@
     </scroll-view>
 
     <view wx:if="{{characterDiary && !paperEditing}}" class="folio-ai-buttons">
-      <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '生成中…' : '写一句日记'}}</text></button>
+      <button wx:if="{{!ownerFace}}" id="generate-bird-line" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateBirdLine"><text class="folio-ai-pill">{{entryBusy === 'bird_line' ? '小鸟在写...' : '写一句日记'}}</text></button>
       <button wx:if="{{!ownerFace}}" id="generate-travel-photo" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="generateTravelPhoto"><text class="folio-ai-pill">{{travelPhotoBusy ? '寄照中…' : (hasTravelPostcard ? '重拍旅行照' : '寄张旅行照')}}</text></button>
       <button wx:if="{{!ownerFace}}" id="generate-letter-reply" class="folio-ai-action" disabled="{{!!entryBusy || travelPhotoBusy || !record || dayLoading || !!dayError}}" bindtap="chooseLetterReply"><text class="folio-ai-pill">{{entryBusy === 'reply' ? '回复中…' : '回复留言'}}</text></button>
-      <button wx:else id="generate-owner-message" class="folio-ai-action" disabled="{{!ownerText || !!entryBusy || dayLoading || !!dayError}}" bindtap="generateOwnerMessage"><text class="folio-ai-pill">{{entryBusy === 'owner_message' ? '生成中…' : '给我留言'}}</text></button>
+      <button wx:else id="generate-owner-message" class="folio-ai-action" disabled="{{!ownerText || !!entryBusy || dayLoading || !!dayError}}" bindtap="generateOwnerMessage"><text class="folio-ai-pill">{{entryBusy === 'owner_message' ? '小鸟在写...' : '给我留言'}}</text></button>
     </view>
 
     <view wx:if="{{!paperEditing}}" class="folio-side-dock">
       <button class="folio-side-icon" aria-label="{{ownerFace ? '切换到小鸟的日记' : '切换到WO的日记'}}" disabled="{{folioTurn}}" bindtap="flipNotebook">
         <image src="./assets/notebook-book-icon.png" mode="aspectFit" />
       </button>
-      <button class="folio-side-icon" aria-label="旅行记录与特产" bindtap="openCalendar">
+      <button class="folio-side-icon" aria-label="旅行特产礼盒" bindtap="openTravelSouvenirs">
         <image src="./assets/notebook-gift-icon.png" mode="aspectFit" />
-        <text wx:if="{{ownerFace ? ownerUnread : letterUnread}}" class="folio-unread-count">{{ownerFace ? ownerUnread : letterUnread}}</text>
       </button>
     </view>
 
@@ -200,6 +200,38 @@
         </block>
         <view wx:if="{{entryFeedback || dayFeedback}}" class="folio-panel-date" role="status">{{entryFeedback || dayFeedback}}</view>
       </scroll-view>
+    </view>
+  </view>
+  <view wx:if="{{cannedModalOpen}}" class="canned-overlay" catchtap="closeCannedModal">
+    <view class="canned-card" role="dialog" catchtap="holdPanel">
+      <button class="canned-close" aria-label="关闭弹窗" bindtap="closeCannedModal">×</button>
+      <view class="canned-hero">
+        <image class="canned-bird-img" src="/pages/diary/assets/bird-canned.png" mode="aspectFit" />
+        <view class="canned-bubble">有了补给，我就能继续旅行啦～</view>
+      </view>
+      <view class="canned-item-box">
+        <image class="canned-can-img" src="/pages/diary/assets/canned-food.png" mode="aspectFit" />
+        <view class="canned-item-meta">
+          <view class="canned-title">爱心罐头</view>
+          <view class="canned-desc">消耗3000步为小鸟补给</view>
+        </view>
+      </view>
+      <view class="canned-steps-row">
+        <text class="canned-steps-label">今日可用步数：</text>
+        <text class="canned-steps-num {{cannedAvailableSteps < 3000 ? 'is-low' : ''}}">{{cannedAvailableSteps}} 步</text>
+      </view>
+      <view wx:if="{{cannedFeedback}}" class="canned-feedback" role="status">{{cannedFeedback}}</view>
+      <button
+        id="canned-submit-btn"
+        class="canned-submit {{cannedAvailableSteps < 3000 ? 'is-disabled' : ''}}"
+        disabled="{{cannedBusy || cannedAvailableSteps < 3000}}"
+        loading="{{cannedBusy}}"
+        bindtap="submitCannedFood"
+      >
+        <image wx:if="{{!cannedBusy}}" class="canned-plane-img" src="/assets/ui-icons/paper-plane-white.png" mode="aspectFit" />
+        <text>{{cannedBusy ? '正在寄出…' : '立即寄出'}}</text>
+      </button>
+      <button class="canned-sync" bindtap="goSyncSteps">去同步微信步数 ›</button>
     </view>
   </view>
 </view>

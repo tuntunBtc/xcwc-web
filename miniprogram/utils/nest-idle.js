@@ -244,6 +244,9 @@ function createNestIdle(page, opts) {
                 if (!canFinishLoad()) return;
                 try {
                     if (!audio) audio = wx.createInnerAudioContext();
+                    let soundPrefs = null;
+                    try { soundPrefs = require('./sound-prefs'); } catch (_) {}
+                    audio.volume = soundPrefs ? soundPrefs.effectVolume(1) : 0.35;
                     audio.src = files.audioSrc;
                 } catch (error) {
                     failLoad();
