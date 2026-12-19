@@ -6,6 +6,7 @@ const safeArea = require('../../utils/safe-area');
 const shopLayout = require('../../utils/shop-layout');
 const tabBar = require('../../utils/tab-bar');
 const collectionMedia = require('../../utils/collection-media');
+const analytics = require('../../utils/analytics');
 
 // 读取运营目录，商品详情页支持复制链接前往淘宝 App 购买。
 const BANNERS = catalog.BANNERS.slice();
@@ -68,6 +69,7 @@ Page({
     },
 
     onLoad() {
+        analytics.track('shop_click', { entry: 'tab' });
         this.listScrollTop = 0;
         this.onResize();
         this.applyCatalog(shopCatalog.configured() ? shopCatalog.snapshot([], 'loading') : shopCatalog.local());

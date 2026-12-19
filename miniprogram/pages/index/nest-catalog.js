@@ -6,6 +6,7 @@ const { assetUrl } = require('../../utils/api-root');
 // Discard an unused preview if the operator has spent a while in the nest.
 const PREVIEW_WINDOW_MS = 15000;
 const IP_COVERS_STORAGE_KEY = 'xcwh_ip_covers_v1';
+const IP_BACKGROUNDS_STORAGE_KEY = 'xcwh_ip_backgrounds_v1';
 
 function readCachedCovers() {
     try {
@@ -18,11 +19,26 @@ function readCachedCovers() {
     }
 }
 
+function readCachedBackgrounds() {
+    try {
+        const raw = typeof wx !== 'undefined' && typeof wx.getStorageSync === 'function'
+            ? wx.getStorageSync(IP_BACKGROUNDS_STORAGE_KEY)
+            : null;
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch (_) {
+        return {};
+    }
+}
+
 function saveCovers(page, roles) {
     const map = {};
+    const bgMap = {};
     for (const role of roles) {
         if (role?.id && role.brand?.coverAssetId) {
             map[role.id] = assetUrl('/bird/v1/content/assets/' + role.brand.coverAssetId);
+        }
+        if (role?.id && role.backgroundAssetId) {
+            bgMap[role.id] = assetUrl('/bird/v1/content/assets/' + role.backgroundAssetId);
         }
     }
     if (Object.keys(map).length) {
@@ -30,6 +46,14 @@ function saveCovers(page, roles) {
         try {
             if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
                 wx.setStorageSync(IP_COVERS_STORAGE_KEY, page.characterCoverById);
+            }
+        } catch (_) {}
+    }
+    if (Object.keys(bgMap).length) {
+        page.characterBackgroundById = { ...(page.characterBackgroundById || {}), ...bgMap };
+        try {
+            if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
+                wx.setStorageSync(IP_BACKGROUNDS_STORAGE_KEY, page.characterBackgroundById);
             }
         } catch (_) {}
     }
@@ -62,9 +86,13 @@ function readChoices(page) {
 
 module.exports = {
     readCachedCovers,
+    readCachedBackgrounds,
     async warmNestCatalog() {
         if (!this.characterCoverById) this.characterCoverById = readCachedCovers();
-        if (this.catalogWarmup || !this.cloudVisible || this.data.sheet) return;
+        if (!this.characterBackgroundById) this.characterBackgroundById = readCachedBackgrounds();
+        if (!this.cloudVisible || this.data.sheet) return;
+        const lastAt = this.catalogWarmup && this.catalogWarmup.receivedAt;
+        if (this.catalogWarmup && (!lastAt || Date.now() - lastAt < 10000)) return;
         const warm = {};
         this.catalogWarmup = warm;
         if (config.API_BASE) {

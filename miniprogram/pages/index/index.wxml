@@ -1,4 +1,4 @@
-<image wx:if="{{travelHomeState === 'TRAVELING' || travelHomeState === 'GIFT_READY'}}" class="page-scene empty-nest-scene" src="/assets/nest/background-preview-room.webp" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
+<image wx:if="{{travelHomeState === 'TRAVELING' || travelHomeState === 'GIFT_READY'}}" class="page-scene empty-nest-scene" src="{{emptyNestBgUrl || 'https://api.xinchengip.com/bird/v1/content/assets/64d02f24a8bbc712a3f53d1f2588119e'}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <image wx:elif="{{osmanthusBackdropActive}}" bindload="settleNestImage" data-preload-slot="poster" id="osmanthus-backdrop" class="page-scene" src="{{birdScenePoster}}" data-src="{{birdScenePoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx" binderror="onOsmanthusBackdropError"></image>
 <image wx:else bindload="settleNestImage" data-preload-slot="poster" data-src="{{corgiPoster}}" class="page-scene corgi-poster" src="{{corgiPoster}}" mode="aspectFill" style="height:{{layout.sceneHeight || layout.viewportHeight}}rpx"></image>
 <block wx:if="{{travelHomeState === 'AT_HOME'}}">
@@ -40,12 +40,12 @@
     </view>
 
     <!-- 快捷静音 / 声音开关（状态条下方右侧，避开胶囊与心情百分比） -->
-    <view wx:if="{{!corgiMenuOpen && !sheet}}" id="nest-sound-toggle" class="nest-sound-btn {{soundMuted ? 'is-muted' : ''}}" style="top:{{(layout.hudTop || 110) + 218}}rpx;" role="button" aria-label="{{soundMuted ? '取消静音' : '静音'}}" catchtap="toggleSoundMute" hover-class="ui-hover">
+    <view wx:if="{{!corgiMenuOpen && !sheet}}" id="nest-sound-toggle" class="nest-sound-btn {{soundMuted ? 'is-muted' : ''}}" style="top:{{(layout.hudTop || 110) + 154}}rpx;" role="button" aria-label="{{soundMuted ? '取消静音' : '静音'}}" catchtap="toggleSoundMute" hover-class="ui-hover">
         <image class="nest-sound-icon" src="{{soundMuted ? '/assets/ui-icons/sound-off.png' : '/assets/ui-icons/sound-on.png'}}" mode="aspectFit"></image>
     </view>
 
     <!-- 恢复：饱食 / 水分 / 心情状态条 -->
-    <view wx:if="{{stats && stats.length}}" class="status {{osmanthusBackdropActive ? 'bird-pass-through' : ''}}" style="top:{{(layout.hudTop || 110) + 150}}rpx">
+    <view wx:if="{{stats && stats.length}}" class="status {{osmanthusBackdropActive ? 'bird-pass-through' : ''}}" style="top:{{(layout.hudTop || 110) + 86}}rpx">
         <view class="stat" wx:for="{{stats}}" wx:key="key">
             <view class="stat-line">
                 <image data-preload-slot="{{item.key}}" bindload="settleNestImage" binderror="settleNestImage" class="stat-icon-clip" src="/assets/nest/line-icons/{{item.key}}.png" mode="aspectFit"></image>
@@ -96,7 +96,7 @@
                 <text class="v2-menu-label">拍照打卡</text>
             </view>
             <view wx:if="{{!hideShopEntry}}" class="v2-menu-item" catchtap="openMenuShop" hover-class="ui-hover">
-                <image class="v2-menu-icon-img" src="/assets/navigation/nest-navigation/shop.png" mode="aspectFit"></image>
+                <image class="v2-menu-icon-img" src="/assets/ui-icons/menu-shop.png" mode="aspectFit"></image>
                 <text class="v2-menu-label">商店</text>
             </view>
             <view class="v2-menu-item" catchtap="openMenuSupply" hover-class="ui-hover">
@@ -304,7 +304,7 @@
                 </scroll-view>
                 <text class="sheet-note">昵称、库存和养成按小鸟独立保存。</text>
                 <view class="switch-adopt-btn" role="button" hover-class="ui-hover" catchtap="onOpenAdopt">
-                    <text>＋ 输入或扫码领养新小鸟</text>
+                    <text>＋ 领养新小鸟（免码 / 扫码）</text>
                 </view>
                 <view class="switch-account-divider"></view>
                 <view wx:if="{{cloudStatus && cloudStatus.signedIn && cloudStatus.userId}}" class="switch-user-id-bar" role="button" hover-class="ui-hover" catchtap="onCopyUserId">

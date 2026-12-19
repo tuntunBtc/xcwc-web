@@ -179,10 +179,11 @@ function createCandidate(output, args) {
     const ossMedia = ossManifestPath ? JSON.parse(read(ossManifestPath)) : {};
     // 翻页音效、日记本手绘小图标与 V20261217 轻量 UI 线框图标随包加载，其他图片统一按 OSS 清单替换。
     const localDiaryAsset = name => name === 'pages/diary/assets/page-turn.m4a' ||
-        /^pages\/diary\/assets\/(?:notebook-(?:doodle-header|bubble|book-icon|gift-icon)|bird-canned|canned-food)\.png$/.test(name) ||
+        /^pages\/diary\/assets\/(?:notebook-(?:doodle-header|bubble|book-icon|gift-icon|calendar-icon)|bird-canned|canned-(?:food|hero|plane))\.png$/.test(name) ||
         /^assets\/ui-icons\/[\w-]+\.png$/.test(name) ||
         /^pages\/travel\/assets\/[\w-]+\.(?:png|jpg)$/.test(name) ||
-        name === 'pages/photo/assets/photo-hero.png';
+        name === 'pages/photo/assets/photo-hero.png' ||
+        name === 'pages/photo/assets/polaroid-tape.png';
     for (const [route, entry] of Object.entries(ossMedia)) {
         const local = all.get(route.slice(1));
         if (!local || localDiaryAsset(route.slice(1))) {
@@ -211,7 +212,7 @@ function createCandidate(output, args) {
         const hash = digest(content);
         // The city page already loads its collection subpackage. Keep its full-size scene there too.
         const remote = ossMedia['/' + name];
-        const largeNest = !remote && name === 'assets/nest/background.webp' && content.length > 500000;
+        const largeNest = !remote && (name === 'assets/nest/background.webp' || name === 'assets/nest/cards.webp') && content.length > 100000;
         hasFullSizeNestBackground ||= largeNest;
         const collectionAsset = name.startsWith('assets/city/') || name.startsWith('assets/nest/background-preview-');
         const binaryPath = (largeNest ? 'media/nest-background/' : collectionAsset ? 'media/collection/' : '') + name + '.bin';

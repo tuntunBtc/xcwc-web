@@ -4,6 +4,10 @@ const store = require('../../utils/store');
 const travelLifestyle = require('../../utils/travel-lifestyle');
 const diaryPhotoStore = require('../../utils/diary-photo-store');
 const diaryRich = require('../../utils/diary-rich');
+let analytics = null;
+try { analytics = require('../../utils/analytics'); } catch (_) {}
+let diaryAi = null;
+try { diaryAi = require('../../utils/diary-ai'); } catch (_) {}
 let travelApi = null;
 try { travelApi = require('../../utils/travel-api'); } catch (_) {}
 const diaryAccount = require('./diary-data');
@@ -125,7 +129,7 @@ Page({
     ...notebook.methods,
     data: {
         ...notebook.data,
-        showAiSample: false, aiPreviewEnabled: AI_PREVIEW_ENABLED,
+        showAiSample: false, aiPreviewEnabled: AI_PREVIEW_ENABLED, showManualAiTools: false,
         aiWriting: false, aiText: '', aiFeedback: '',
         weekLabels: WEEK, birdOptions: [],
         selected: '', view: 'week', mood: 'empty',
@@ -137,10 +141,11 @@ Page({
         noteText: '', noteReady: false, noteFeedback: '', noteFailed: false, sendingNote: false,
         noNextPeriod: true, noNextDay: true,
         travelLifestyle: null, travelPhotoBusy: false, travelPhotoUrl: '', hasTravelPostcard: false, diaryBlocks: [],
-        showHelpSupplyBtn: false, helpDiaryText: '', cannedModalOpen: false, cannedAvailableSteps: 0, cannedBusy: false, cannedFeedback: '',
+        showHelpSupplyBtn: false, helpSupplySent: false, helpDiaryText: '', cannedThankYouText: '', cannedModalOpen: false, cannedAvailableSteps: 0, cannedBusy: false, cannedFeedback: '', bookMode: false, bookLines: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
     },
 
     onLoad(options = {}) {
+        analytics?.track?.('diary_open', { characterId: /^[a-f0-9]{32}$/.test(options.characterId || '') ? options.characterId : '' });
         this.paperWx = wx;
         this.character = /^[a-f0-9]{32}$/.test(options.characterId || '') ? {
             id: options.characterId, label: routeBirdName(options.birdName), bindingPetId: options.petId,
@@ -336,7 +341,31 @@ Page({
         wx.navigateTo({ url: '/pages/travel/souvenirs' });
     },
 
+    openBookMode() {
+        if (this.data.paperEditing || this.data.folioTurn) return;
+        this.setData({ bookMode: true }, () => {
+            try {
+                const q = wx.createSelectorQuery().in(this);
+                q.select('.book-page-stage').boundingClientRect((rect) => {
+                    if (rect && rect.width > 0 && rect.height > 0) {
+                        this.bookStageWidth = rect.width;
+                        this.bookStageHeight = rect.height;
+                    }
+                }).exec();
+            } catch (_) {}
+        });
+    },
+
+    closeBookMode() {
+        if (this.data.paperFold) notebook.stopTurn(this);
+        this.setData({ bookMode: false });
+    },
+
     openCannedModal() {
+        if (this.data.helpSupplySent) {
+            wx.showToast?.({ title: '本趟旅行已寄过爱心罐头，小鸟正元气满满继续旅行～', icon: 'none', duration: 2200 });
+            return;
+        }
         const travelState = this.activeTravelState || this.readActiveTravelCache();
         const available = typeof travelState?.availableSteps === 'number'
             ? travelState.availableSteps
@@ -377,12 +406,16 @@ Page({
                 todaySteps: this.readCachedSteps(),
             });
             const prev = this.activeTravelState || this.readActiveTravelCache() || {};
+            const thankYouMessage = (res?.thankYouMessage || '').trim()
+                || '收到主人寄来的爱心罐头啦！吃得饱饱的，现在可以舒舒服服继续旅行，回家给你带好特产~';
             const nextState = {
                 ...prev,
                 availableSteps: typeof res?.availableSteps === 'number'
                     ? res.availableSteps
                     : Math.max(0, this.data.cannedAvailableSteps - 3000),
                 trip: res?.trip || (prev.trip ? { ...prev.trip, cannedSent: true, quality: 'COMFORTABLE' } : null),
+                thankYouMessage,
+                thankYouRead: false,
             };
             this.activeTravelState = nextState;
             try { this.paperWx?.setStorageSync?.(TRAVEL_CACHE_KEY, nextState); } catch (_) {}
@@ -390,9 +423,11 @@ Page({
                 cannedBusy: false,
                 cannedModalOpen: false,
                 showHelpSupplyBtn: false,
+                helpSupplySent: true,
+                cannedThankYouText: thankYouMessage,
                 cannedAvailableSteps: nextState.availableSteps,
             });
-            wx.showToast?.({ title: '爱心罐头已寄出，小鸟元气满满继续旅行啦！', icon: 'none', duration: 2400 });
+            wx.showToast?.({ title: '爱心罐头已寄出，小鸟给你留了言哦！', icon: 'none', duration: 2400 });
             if (this.diaryVisible) this.renderCalendar();
         } catch (err) {
             this.setData({
@@ -546,11 +581,7 @@ Page({
         }
         if (entry?.date !== day.date || !Array.isArray(entry.activities) || !Array.isArray(entry.letters)) return false;
         day.entry = entry;
-        if (this.openUnreadFace && this.isCharacterDiary(day.petId)) {
-            this.openUnreadFace = false;
-            const ownerOnly = entry.ownerMessages.some(item => !item.readAt) && !entry.letters.some(item => item.reply && !item.readAt);
-            if (ownerOnly) this.setData({ ownerFace: true });
-        }
+        this.openUnreadFace = false;
         if (this.currentBirdId === day.petId && this.calendarLoad?.days) this.calendarLoad.days[entry.date] = entry;
         return true;
     },
@@ -612,12 +643,29 @@ Page({
         const travelState = this.activeTravelState || this.readActiveTravelCache();
         const activeTrip = travelState?.trip || null;
         const isToday = active === this.today;
-        const showHelpSupplyBtn = Boolean(
-            isToday && activeTrip && activeTrip.status === 'TRAVELING' && activeTrip.helpTriggered && !activeTrip.cannedSent
+        const isHelpTripToday = Boolean(
+            isToday && activeTrip && activeTrip.status === 'TRAVELING' && activeTrip.helpTriggered
         );
-        const helpDiaryText = showHelpSupplyBtn
+        const showHelpSupplyBtn = Boolean(isHelpTripToday && !activeTrip.cannedSent);
+        const helpSupplySent = Boolean(isHelpTripToday && activeTrip.cannedSent);
+        const helpDiaryText = isHelpTripToday
             ? (activeTrip.helpText || '主人在吗？今天出门盘缠有点紧张，肚子咕咕叫啦，能给我寄一罐爱心罐头吗？')
             : '';
+        const cannedThankYouText = helpSupplySent
+            ? ((travelState?.thankYouMessage || '').trim()
+                || '收到主人寄来的爱心罐头啦！吃得饱饱的，现在可以舒舒服服继续旅行，回家给你带好特产~')
+            : '';
+        const baseOwnerMessages = entry?.ownerMessages || [];
+        const mergedOwnerMessages = cannedThankYouText
+            ? [
+                {
+                    id: 'canned-thank-you-' + (activeTrip.id || this.today),
+                    text: cannedThankYouText,
+                    readAt: travelState?.thankYouRead ? 'read' : null,
+                },
+                ...baseOwnerMessages,
+            ]
+            : baseOwnerMessages;
         const availableSteps = typeof travelState?.availableSteps === 'number'
             ? travelState.availableSteps
             : this.readCachedSteps();
@@ -630,8 +678,8 @@ Page({
             ...notebook.updateContext(this),
             characterDiary: this.isCharacterDiary(this.currentBirdId),
             ...(this.isCharacterDiary(this.currentBirdId) ? { ownerText: entry?.ownerText || '', ownerMessage: '' } : {}),
-            ownerMessages: entry?.ownerMessages || [],
-            ownerUnread: (entry?.ownerMessages || []).filter(message => !message.readAt).length,
+            ownerMessages: mergedOwnerMessages,
+            ownerUnread: mergedOwnerMessages.filter(message => !message.readAt).length,
             letterUnread: (entry?.letters || []).filter(letter => letter.reply && !letter.readAt).length,
             paperDate: notebook.displayDate(active),
             aiWriting: Boolean(ai?.loading), aiText: ai?.text || '', aiFeedback: ai?.feedback || '',
@@ -648,7 +696,9 @@ Page({
             hasTravelPostcard: cachedPhotos.some(p => p && p.source === 'travel_postcard'),
             diaryBlocks,
             showHelpSupplyBtn,
+            helpSupplySent,
             helpDiaryText,
+            cannedThankYouText,
             cannedAvailableSteps: Math.max(0, Math.floor(availableSteps || 0)),
             calendarError: this.calendarLoad?.error || '', dayError: this.dayLoad?.error || '',
             dayLoading: Boolean(this.dayLoad?.loading), dayFeedback: this.dayLoad?.feedback || '',
@@ -760,7 +810,25 @@ Page({
                 if (result.error === 'IDEMPOTENCY_CONFLICT') delete draft.requestId;
                 return;
             }
-            this.noteDrafts.set(day.key, { text: '', feedback: character ? '留言已送达。' : '留言已送达，可以拆开小鸟的回信了。' });
+            analytics?.track?.('diary_letter', { characterId: character ? attempt.petId : '' });
+            this.noteDrafts.set(day.key, {
+                text: '',
+                feedback: character ? '留言已寄出，小鸟会在 5–30 分钟内给你回信～' : '留言已送达，可以拆开小鸟的回信了。',
+            });
+            if (character && diaryAi && result.data && Array.isArray(result.data.letters)) {
+                const latestLetter = result.data.letters.slice().reverse().find(item => item && !item.reply && item.text === text);
+                if (latestLetter && latestLetter.id && typeof store.characterDiaryDraftReply === 'function') {
+                    const birdName = this.data.birdName || '小鸟';
+                    const wxApi = this.paperWx || wx;
+                    Promise.resolve().then(() => diaryAi.generateDiaryText(wxApi, { kind: 'ownerReply', birdName, text }))
+                        .then(replyText => {
+                            if (replyText && typeof replyText === 'string' && replyText.trim()) {
+                                store.characterDiaryDraftReply(attempt.petId, day.date, latestLetter.id, replyText.trim(), day.bindingPetId);
+                            }
+                        })
+                        .catch(() => {});
+                }
+            }
             if (!character && this.diaryVisible && this.dayLoad?.key === day.key && this.data.paperPanel === 'compose') {
                 this.setData({ paperPanel: '', paperVisibleHeight: 0 });
                 wx.showToast?.({ title: '留言已送达', icon: 'success' });
@@ -780,6 +848,15 @@ Page({
 
     async onLetter(event) {
         const id = event.currentTarget.dataset.letterId;
+        if (typeof id === 'string' && id.startsWith('canned-thank-you-')) {
+            const prev = this.activeTravelState || this.readActiveTravelCache() || {};
+            const nextState = { ...prev, thankYouRead: true };
+            this.activeTravelState = nextState;
+            try { this.paperWx?.setStorageSync?.(TRAVEL_CACHE_KEY, nextState); } catch (_) {}
+            this.expandedLetterId = this.expandedLetterId === id ? '' : id;
+            this.renderCalendar();
+            return;
+        }
         const day = this.dayLoad;
         const letter = day?.entry?.letters.find(item => item.id === id);
         const ownerMessage = day?.entry?.ownerMessages?.find(item => item.id === id);

@@ -2,6 +2,8 @@
 
 var entry = require('./utils/entry');
 var store = require('./utils/store');
+var analytics = require('./utils/analytics');
+var appConfig = require('./utils/app-config');
 
 function supportsNativeRelaunch() {
     if (typeof wx.onAppRoute !== 'function' || typeof wx.getAppBaseInfo !== 'function') return false;
@@ -20,6 +22,8 @@ App({
     },
 
     onLaunch: function (options) {
+        analytics.captureLaunch(options);
+        appConfig.refresh();
         if (typeof wx.onNetworkStatusChange === 'function') {
             wx.onNetworkStatusChange(function (res) { store.setOnline(res.isConnected); if (res.isConnected) store.resume(); });
         }
@@ -38,6 +42,8 @@ App({
     },
 
     onShow: function (options) {
+        if (options && (options.query || options.scene)) analytics.captureLaunch(options);
+        appConfig.refresh();
         store.resume();
         // 有可靠的路由事件时只用它处理热启动，避免 onShow 与自动重载先后转发同一入口。
         if (!this.observesNativeRelaunch) this.handleEntry(options);

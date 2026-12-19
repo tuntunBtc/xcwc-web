@@ -67,13 +67,10 @@ function readBottomInsetRpx() {
     }
 }
 
-function isReleaseVersion() {
-    try {
-        return typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function' &&
-            wx.getAccountInfoSync()?.miniProgram?.envVersion === 'release';
-    } catch (error) {
-        return false;
-    }
+const appConfig = require('../utils/app-config');
+
+function shopHidden() {
+    return !appConfig.isShopEnabled();
 }
 
 Component({
@@ -99,13 +96,22 @@ Component({
         attached: function () {
             const safeBottom = readBottomInsetRpx();
             const selected = readSelectedTab(this.data.followPageStack);
-            const isRelease = isReleaseVersion();
+            const isRelease = shopHidden();
             // 只增加占位高度，视觉层（底板 + 四入口）仍是原比例的 149rpx。
             this.setData({
                 barHeight: ART_HEIGHT_RPX + safeBottom,
                 selected: selected >= 0 ? selected : 0,
                 isRelease,
             });
+            this._unsubConfig = appConfig.subscribe(() => {
+                const hidden = !appConfig.isShopEnabled();
+                if (hidden !== this.data.isRelease) this.setData({ isRelease: hidden });
+            });
+            appConfig.refresh();
+        },
+        detached: function () {
+            if (typeof this._unsubConfig === 'function') this._unsubConfig();
+            this._unsubConfig = null;
         },
     },
 
@@ -114,10 +120,11 @@ Component({
     pageLifetimes: {
         show: function () {
             const selected = readSelectedTab(this.data.followPageStack);
-            const isRelease = isReleaseVersion();
+            const isRelease = shopHidden();
             const patch = {};
             if (selected >= 0 && selected !== this.data.selected) patch.selected = selected;
             if (isRelease !== this.data.isRelease) patch.isRelease = isRelease;
+            appConfig.refresh();
             if (Object.keys(patch).length) this.setData(patch);
         },
     },

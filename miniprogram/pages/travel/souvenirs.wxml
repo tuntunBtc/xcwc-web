@@ -1,27 +1,25 @@
 <view class="souvenir-page">
   <view class="nav-bar" style="padding-top:{{navTop}}px;height:{{navHeight}}px;">
-    <view class="nav-back" bindtap="goBack">‹</view>
-    <text class="nav-title">旅行特产</text>
+    <view class="nav-back" bindtap="goBack" aria-label="返回">‹</view>
   </view>
 
-  <view class="hero-bubble">
-    <image class="hero-bird-img" src="/pages/travel/assets/bird-travel.png" mode="aspectFit" />
-    <view class="bubble-box">这是我旅行时带回的各地特产，送给你！</view>
+  <view class="hero-wrap">
+    <image class="souvenirs-hero-img" src="/pages/travel/assets/souvenirs-hero.png" mode="aspectFit" />
   </view>
 
   <view wx:if="{{error}}" class="error-banner" bindtap="loadData">{{error}}（轻点重试）</view>
 
   <view class="section-head">
-    <image class="section-icon" src="/assets/ui-icons/gift-brown.png" mode="aspectFit" />
+    <image class="section-icon" src="/pages/travel/assets/souvenirs-gift.png" mode="aspectFit" />
     <text>待领取 ({{pending.length}})</text>
   </view>
   <view wx:if="{{pending.length}}" class="pending-list">
     <view wx:for="{{pending}}" wx:key="id" class="pending-card">
       <image wx:if="{{item.imageUrl}}" class="pending-thumb" src="{{item.imageUrl}}" mode="aspectFill" />
       <view wx:else class="pending-icon">{{item.icon}}</view>
+      <view class="pending-sep" aria-hidden="true"></view>
       <view class="pending-info">
         <text class="pending-name">{{item.name}}</text>
-        <text class="pending-meta">{{item.tier === 'specialty' ? '各地特产' : '穷游小物件'}} · {{item.cityName || '旅途中'}}</text>
       </view>
       <view class="claim-btn" data-id="{{item.id}}" bindtap="onClaim">
         <text>领取</text>
@@ -31,12 +29,14 @@
   </view>
   <view wx:else class="empty-tip">暂时还没有待领取的旅行礼物，等小鸟下次出门寄给你吧~</view>
 
-  <view class="divider"></view>
+  <view class="divider-wrap">
+    <image class="divider-tree-img" src="/pages/travel/assets/souvenirs-divider.png" mode="aspectFit" />
+  </view>
 
   <view class="atlas-header">
     <view class="section-head atlas-head">
-      <image class="section-icon" src="/assets/ui-icons/gift-brown.png" mode="aspectFit" />
-      <text>特产图鉴 ({{unlockedCount}} / {{totalCount}})</text>
+      <image class="section-icon" src="/pages/travel/assets/souvenirs-gift.png" mode="aspectFit" />
+      <text>我的特产 ({{unlockedCount}})</text>
     </view>
     <view class="filter-tabs">
       <view class="filter-tab {{tierFilter === 'all' ? 'is-active' : ''}}" data-tier="all" bindtap="onFilterTap">全部</view>
@@ -53,8 +53,7 @@
       data-index="{{index}}"
       bindtap="onSlotTap"
     >
-      <view wx:if="{{item.ownedCount > 1}}" class="count-badge">×{{item.ownedCount}}</view>
-      <view wx:if="{{!item.unlocked}}" class="lock-badge">未解锁</view>
+      <view wx:if="{{item.unlocked && item.ownedCount > 0}}" class="count-badge">{{item.ownedCount}}</view>
       <image
         wx:if="{{item.imageUrl}}"
         class="cell-img {{item.unlocked ? '' : 'is-gray'}}"
@@ -62,8 +61,7 @@
         mode="aspectFill"
       />
       <text wx:else class="cell-emoji {{item.unlocked ? '' : 'is-gray'}}">{{item.icon}}</text>
-      <text class="cell-name">{{item.name}}</text>
-      <text class="cell-tag {{item.tier === 'poor' ? 'is-poor' : ''}}">{{item.tier === 'poor' ? '小物件' : '特产'}}</text>
+      <text class="cell-name">{{item.unlocked ? item.name : '******'}}</text>
     </view>
   </view>
   <view wx:else class="empty-tip">暂无特产图鉴数据</view>
@@ -78,13 +76,13 @@
         mode="aspectFit"
       />
       <view wx:else class="detail-emoji {{detail.unlocked ? '' : 'is-gray'}}">{{detail.icon}}</view>
-      <text class="detail-name">{{detail.name}}</text>
+      <text class="detail-name">{{detail.unlocked ? detail.name : '******'}}</text>
       <text class="detail-meta">
-        {{detail.tier === 'specialty' ? '各地特产' : '穷游小物件'}} · {{detail.cityName || '旅途中'}}{{detail.unlocked && detail.latestObtainedDate ? ' · ' + detail.latestObtainedDate : ''}}
+        {{detail.tier === 'specialty' ? '各地特产' : '穷游小物件'}}{{detail.unlocked ? (' · ' + (detail.cityName || '旅途中') + (detail.latestObtainedDate ? ' · ' + detail.latestObtainedDate : '')) : ' · 神秘未知'}}
       </text>
       <view wx:if="{{!detail.unlocked}}" class="detail-lock-tip">尚未解锁 · 小鸟出门旅行后有机会带回给你</view>
       <view wx:elif="{{detail.ownedCount > 0}}" class="detail-owned-tip">已收藏 {{detail.ownedCount}} 次</view>
-      <text class="detail-desc">{{detail.description || '小鸟一路小心翼翼带回来的纪念品~'}}</text>
+      <text class="detail-desc">{{detail.unlocked ? (detail.description || '小鸟一路小心翼翼带回来的纪念品~') : '小鸟出门旅行归来后，就会揭晓这份神秘礼物哟~'}}</text>
     </view>
   </view>
 </view>

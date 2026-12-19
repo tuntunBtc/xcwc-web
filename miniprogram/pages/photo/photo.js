@@ -13,6 +13,7 @@ try { travelApi = require('../../utils/travel-api'); } catch (_) {}
 let soundPrefs = null;
 try { soundPrefs = require('../../utils/sound-prefs'); } catch (_) {}
 const diaryPhotoStore = require('../../utils/diary-photo-store');
+const analytics = require('../../utils/analytics');
 const safeArea = require('../../utils/safe-area');
 
 const { isOsmanthus } = require('../../utils/bird-preview-art');
@@ -133,6 +134,8 @@ Page(cloudUI.page({
         albumTotal: 0,
         albumCapacityText: '已用 0 / 30 张',
         albumEntries: [],
+        albumHasMore: false,
+        albumRemaining: 0,
         albumExpanded: false,
         albumManaging: false,
         viewAllVisible: false,
@@ -177,6 +180,9 @@ Page(cloudUI.page({
         this.albumAvailable = false;
         this.albumLoading = false;
         this.albumTotal = 0;
+        this.albumVisibleLimit = 4;
+        this.albumCacheBusy = false;
+        this.cloudPhotoOwner = store.status().userId;
         this.entries = [];
         this.pendingSubmission = null;
         this.deleteEntry = null;
@@ -1248,6 +1254,7 @@ Page(cloudUI.page({
     },
 
     async onGenerateAiDoodle() {
+        analytics.track('ai_doodle_photo');
         if (this.data.aiGenerating || this.busy || this.readingPhoto) return;
         const account = store.status()?.userId || store.snapshot()?.data?.snapshot?.userId || '';
         if (!account) {
@@ -1427,14 +1434,15 @@ Page(cloudUI.page({
     // ---------- 合照查看器 ----------
     openViewer(path, details) {
         const canSave = typeof wx.saveImageToPhotosAlbum === 'function';
-        const label = (details && details.label) || '';
-        const time = details && details.createdAt ? model.formatDateTime(details.createdAt) : '';
+        const createdAt = (details && details.createdAt) || Date.now();
+        const time = model.formatDateTime(createdAt);
         this.viewerSession = {};
         this.viewerBird = (details && details.bird) || null;
         this.setData({
             viewer: {
                 image: path,
-                meta: [label, time].filter(Boolean).join(' · '),
+                createdAt,
+                meta: time,
                 note: (details && details.note) || '',
                 buttonText: '保存到手机相册',
                 hint: canSave ? ALBUM_SAVE_HINT : LONG_PRESS_SAVE,
@@ -1486,7 +1494,305 @@ Page(cloudUI.page({
         const viewer = this.data.viewer;
         const path = viewer && viewer.image;
         if (!path || this.viewerSaveRequest || this.unloaded) return;
-        this.saveToAlbum(path);
+        this.savePostcardToAlbum(path, viewer);
+    },
+
+    renderPostcardImage(localPath, viewer) {
+        return new Promise((resolve) => {
+            if (!localPath || typeof wx.createSelectorQuery !== 'function' || typeof wx.canvasToTempFilePath !== 'function') {
+                resolve('');
+                return;
+            }
+            const roundRectPath = (ctx, x, y, w, h, r) => {
+                const rr = Math.min(r, w / 2, h / 2);
+                ctx.beginPath();
+                ctx.moveTo(x + rr, y);
+                ctx.lineTo(x + w - rr, y);
+                ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+                ctx.lineTo(x + w, y + h - rr);
+                ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+                ctx.lineTo(x + rr, y + h);
+                ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+                ctx.lineTo(x, y + rr);
+                ctx.quadraticCurveTo(x, y, x + rr, y);
+                ctx.closePath();
+            };
+
+            wx.createSelectorQuery().in(this).select('#postcardCanvas').fields({ node: true }).exec((res) => {
+                const canvas = res && res[0] && res[0].node;
+                if (!canvas || typeof canvas.getContext !== 'function' || typeof canvas.createImage !== 'function') {
+                    resolve('');
+                    return;
+                }
+                const img = canvas.createImage();
+                img.onload = () => {
+                    try {
+                        const iw = img.width || 800;
+                        const ih = img.height || 1000;
+                        const cardW = 960;
+                        const photoW = 800;
+                        const rawPhotoH = Math.round((photoW * ih) / iw);
+                        const photoH = Math.max(580, Math.min(1080, rawPhotoH));
+                        const mountPad = 24;
+                        const mountX = (cardW - photoW - mountPad * 2) / 2;
+                        const mountY = 136;
+                        const mountW = photoW + mountPad * 2;
+                        const mountH = photoH + mountPad * 2;
+                        const footerH = 236;
+                        const cardH = mountY + mountH + footerH;
+
+                        canvas.width = cardW;
+                        canvas.height = cardH;
+                        const ctx = canvas.getContext('2d');
+
+                        // 1. 暖米色手工棉纸底色
+                        ctx.fillStyle = '#faf4e8';
+                        ctx.fillRect(0, 0, cardW, cardH);
+
+                        // 柔和纸张微渐变
+                        const bgGrad = ctx.createLinearGradient(0, 0, 0, cardH);
+                        bgGrad.addColorStop(0, '#fcf8ef');
+                        bgGrad.addColorStop(1, '#f4ead8');
+                        ctx.fillStyle = bgGrad;
+                        ctx.fillRect(0, 0, cardW, cardH);
+
+                        // 2. 精致双层明信片内框
+                        roundRectPath(ctx, 26, 26, cardW - 52, cardH - 52, 24);
+                        ctx.strokeStyle = '#dfd0b8';
+                        ctx.lineWidth = 2.5;
+                        ctx.stroke();
+
+                        roundRectPath(ctx, 36, 36, cardW - 72, cardH - 72, 18);
+                        ctx.strokeStyle = 'rgba(205, 185, 156, 0.55)';
+                        ctx.lineWidth = 1.2;
+                        ctx.stroke();
+
+                        // 3. 顶部邮票与标题栏
+                        ctx.fillStyle = '#c9412c';
+                        ctx.beginPath();
+                        ctx.arc(76, 84, 7, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.fillStyle = '#b08d67';
+                        ctx.font = 'bold 24px sans-serif';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('POSTCARD', 96, 84);
+
+                        ctx.fillStyle = '#7c5f42';
+                        ctx.font = '500 22px sans-serif';
+                        ctx.fillText('·  小鸟旅行日记', 238, 84);
+
+                        // 顶部右上角复古邮票框
+                        const stampX = cardW - 178;
+                        const stampY = 50;
+                        const stampW = 114;
+                        const stampH = 68;
+                        ctx.save();
+                        ctx.fillStyle = '#fffbf2';
+                        ctx.fillRect(stampX, stampY, stampW, stampH);
+                        ctx.strokeStyle = '#c9a882';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([5, 4]);
+                        ctx.strokeRect(stampX, stampY, stampW, stampH);
+                        ctx.setLineDash([]);
+                        ctx.strokeStyle = 'rgba(201, 168, 130, 0.6)';
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeRect(stampX + 6, stampY + 6, stampW - 12, stampH - 12);
+                        ctx.fillStyle = '#a87f58';
+                        ctx.font = 'bold 18px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('小鸟小窝', stampX + stampW / 2, stampY + 26);
+                        const createdAt = (viewer && viewer.createdAt) || Date.now();
+                        const fullYear = String(new Date(createdAt).getFullYear());
+                        ctx.fillStyle = '#c9412c';
+                        ctx.font = 'bold 16px sans-serif';
+                        ctx.fillText(fullYear, stampX + stampW / 2, stampY + 48);
+                        ctx.restore();
+
+                        // 邮票左侧水波邮戳线
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(182, 148, 112, 0.45)';
+                        ctx.lineWidth = 1.6;
+                        for (let wIdx = 0; wIdx < 3; wIdx += 1) {
+                            const wy = 70 + wIdx * 13;
+                            ctx.beginPath();
+                            ctx.moveTo(stampX - 86, wy);
+                            ctx.quadraticCurveTo(stampX - 66, wy - 6, stampX - 46, wy);
+                            ctx.quadraticCurveTo(stampX - 26, wy + 6, stampX - 10, wy);
+                            ctx.stroke();
+                        }
+                        ctx.restore();
+
+                        // 4. 拍立得纯白相框 + 柔和投影
+                        ctx.save();
+                        ctx.shadowColor = 'rgba(84, 60, 36, 0.16)';
+                        ctx.shadowBlur = 28;
+                        ctx.shadowOffsetX = 0;
+                        ctx.shadowOffsetY = 12;
+                        ctx.fillStyle = '#ffffff';
+                        roundRectPath(ctx, mountX, mountY, mountW, mountH, 14);
+                        ctx.fill();
+                        ctx.restore();
+
+                        // 5. 合照主体（按原比例居中铺满，避免裁切手写文字）
+                        const px = mountX + mountPad;
+                        const py = mountY + mountPad;
+                        ctx.save();
+                        roundRectPath(ctx, px, py, photoW, photoH, 8);
+                        ctx.clip();
+                        const scale = Math.max(photoW / iw, photoH / ih);
+                        const drawW = iw * scale;
+                        const drawH = ih * scale;
+                        const drawX = px + (photoW - drawW) / 2;
+                        const drawY = py + (photoH - drawH) / 2;
+                        ctx.drawImage(img, drawX, drawY, drawW, drawH);
+                        ctx.restore();
+
+                        // 6. 左上角斜贴米色纸胶带
+                        ctx.save();
+                        ctx.translate(mountX + 54, mountY + 8);
+                        ctx.rotate(-14 * Math.PI / 180);
+                        ctx.fillStyle = 'rgba(232, 209, 178, 0.84)';
+                        ctx.fillRect(-74, -22, 148, 44);
+                        ctx.restore();
+
+                        // 7. 底部虚线分隔 + 纪念文字 + 圆形邮戳
+                        const footTop = mountY + mountH + 28;
+                        ctx.save();
+                        ctx.strokeStyle = '#dfd0b8';
+                        ctx.lineWidth = 1.6;
+                        ctx.setLineDash([8, 8]);
+                        ctx.beginPath();
+                        ctx.moveTo(68, footTop);
+                        ctx.lineTo(cardW - 68, footTop);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        ctx.restore();
+
+                        const birdName = (this.viewerBird && this.viewerBird.name)
+                            || (this.resolveAiBird && this.resolveAiBird() && this.resolveAiBird().name)
+                            || '';
+                        const headline = birdName ? (birdName + ' · 陪伴打卡日记') : '和小鸟一起留下的美好回忆';
+                        const timeText = (viewer && viewer.meta) || model.formatDateTime(createdAt);
+                        const dateOnly = model.formatDate(createdAt);
+
+                        ctx.save();
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillStyle = '#523c28';
+                        ctx.font = 'bold 32px sans-serif';
+                        ctx.fillText(headline, 72, footTop + 58);
+
+                        ctx.fillStyle = '#967e65';
+                        ctx.font = '500 24px sans-serif';
+                        ctx.fillText(timeText, 72, footTop + 106);
+
+                        ctx.fillStyle = '#bda88e';
+                        ctx.font = '500 18px sans-serif';
+                        ctx.fillText('CITY BIRD SOUVENIR POSTCARD', 72, footTop + 148);
+                        ctx.restore();
+
+                        // 右下角复古红棕圆形邮戳
+                        const cx = cardW - 148;
+                        const cy = footTop + 98;
+                        ctx.save();
+                        ctx.translate(cx, cy);
+                        ctx.rotate(-12 * Math.PI / 180);
+                        ctx.strokeStyle = 'rgba(196, 77, 56, 0.62)';
+                        ctx.lineWidth = 2.6;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 58, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 48, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(-46, -13);
+                        ctx.lineTo(46, -13);
+                        ctx.moveTo(-46, 13);
+                        ctx.lineTo(46, 13);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(196, 77, 56, 0.78)';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.font = 'bold 15px sans-serif';
+                        ctx.fillText('小鸟小窝', 0, -28);
+                        ctx.font = 'bold 14px sans-serif';
+                        ctx.fillText(dateOnly, 0, 0);
+                        ctx.font = '500 13px sans-serif';
+                        ctx.fillText('纪念邮戳', 0, 28);
+                        ctx.restore();
+
+                        wx.canvasToTempFilePath({
+                            canvas,
+                            width: cardW,
+                            height: cardH,
+                            destWidth: cardW,
+                            destHeight: cardH,
+                            fileType: 'jpg',
+                            quality: 0.94,
+                            success: (out) => resolve((out && out.tempFilePath) || ''),
+                            fail: () => resolve(''),
+                        });
+                    } catch (_) {
+                        resolve('');
+                    }
+                };
+                img.onerror = () => resolve('');
+                img.src = localPath;
+            });
+        });
+    },
+
+    savePostcardToAlbum(path, viewer) {
+        if (typeof wx.saveImageToPhotosAlbum !== 'function') {
+            this.showToast(LONG_PRESS_SAVE);
+            return;
+        }
+        const session = this.viewerSession;
+        const req = { session };
+        this.viewerSaveRequest = req;
+        this.setData({ viewerSavePending: 'album' });
+        const clearPending = () => {
+            if (this.viewerSaveRequest === req) this.viewerSaveRequest = null;
+            if (!this.unloaded) this.setData({ viewerSavePending: '' });
+        };
+        const ensureLocal = () => new Promise((resolve) => {
+            if (!/^https?:\/\//i.test(String(path || ''))) {
+                resolve(path);
+                return;
+            }
+            if (typeof wx.downloadFile !== 'function') {
+                resolve('');
+                return;
+            }
+            wx.downloadFile({
+                url: path,
+                timeout: 20000,
+                success: (res) => resolve(res && res.statusCode === 200 && res.tempFilePath ? res.tempFilePath : ''),
+                fail: () => resolve(''),
+            });
+        });
+
+        ensureLocal().then((localPath) => {
+            if (!this.isViewing(session)) {
+                clearPending();
+                return;
+            }
+            if (!localPath) {
+                clearPending();
+                this.showToast('图片下载失败，可点击大图长按保存原图');
+                return;
+            }
+            this.renderPostcardImage(localPath, viewer).then((postcardPath) => {
+                clearPending();
+                if (!this.isViewing(session)) return;
+                const finalPath = postcardPath || localPath;
+                const toastMsg = postcardPath ? '明信片已保存到手机相册' : '已保存到手机相册';
+                this.saveToAlbum(finalPath, toastMsg);
+            });
+        });
     },
 
     isViewing(session) {
@@ -1512,7 +1818,7 @@ Page(cloudUI.page({
         }
     },
 
-    saveToAlbum(path) {
+    saveToAlbum(path, successToast) {
         if (typeof wx.saveImageToPhotosAlbum !== 'function') {
             this.showToast(LONG_PRESS_SAVE);
             return;
@@ -1549,7 +1855,7 @@ Page(cloudUI.page({
                     clearDl();
                     if (!this.isViewing(dlSession)) return;
                     if (res && res.statusCode === 200 && res.tempFilePath) {
-                        this.saveToAlbum(res.tempFilePath);
+                        this.saveToAlbum(res.tempFilePath, successToast);
                     } else {
                         openRemotePreview();
                     }
@@ -1565,7 +1871,7 @@ Page(cloudUI.page({
             filePath: path,
             success: () => {
                 this.setData({ 'viewer.hint': ALBUM_SAVE_HINT });
-                this.showToast('已保存到手机相册');
+                this.showToast(successToast || '已保存到手机相册');
             },
             fail: (error) => {
                 const message = mediaErrorMessage(error);
@@ -1657,7 +1963,11 @@ Page(cloudUI.page({
     renderGallery() {
         const total = this.albumTotal;
         const sorted = (this.entries || []).slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-        const cards = sorted.map(function (entry) {
+        const limit = this.data.albumManaging || this.data.albumExpanded
+            ? sorted.length
+            : Math.max(4, this.albumVisibleLimit || 4);
+        const visible = sorted.slice(0, limit);
+        const cards = visible.map(function (entry) {
             const ts = Number(entry.createdAt) || Date.now();
             const d = new Date(ts + 8 * 3600000);
             const polaroidDate = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
@@ -1670,14 +1980,17 @@ Page(cloudUI.page({
                 badge: entry.reward === 1 ? '+1 叽分' : '已收藏',
             };
         });
+        const remaining = Math.max(0, sorted.length - cards.length);
         this.setData({
             albumEntries: cards,
             albumTotal: total,
+            albumHasMore: remaining > 0,
+            albumRemaining: remaining,
             albumCapacityText: '已用 ' + total + ' / 30 张',
             viewAllVisible: total > 4,
             viewAllText: !this.data.albumExpanded
                 ? '查看全部 ' + total + ' 张'
-                : (this.entries.length > shown.length ? '加载更多' : '收起'),
+                : (remaining > 0 ? '加载更多' : '收起'),
             manageVisible: total > 0,
             manageText: this.data.albumManaging ? '完成管理' : '管理合照',
             albumFullVisible: total >= model.ALBUM_LIMIT,
@@ -1685,6 +1998,41 @@ Page(cloudUI.page({
                 ? '仅保存在当前手机 · 重要合照请保存到相册'
                 : '还没有合照，和小鸟一起收藏第一张回忆吧',
         });
+        this.warmRemoteAlbumCache(visible);
+    },
+
+    onLoadMoreAlbum() {
+        if (!this.data.albumHasMore) return;
+        this.albumVisibleLimit = Math.max(4, this.albumVisibleLimit || 4) + 6;
+        this.renderGallery();
+    },
+
+    onReachBottom() {
+        if (this.data.albumHasMore && !this.data.viewer && !this.data.aiGenerating) {
+            this.onLoadMoreAlbum();
+        }
+    },
+
+    warmRemoteAlbumCache(visibleEntries) {
+        if (this.albumCacheBusy || this.unloaded || typeof album.cacheRemoteImage !== 'function') return;
+        const targets = (visibleEntries || []).filter(e => e && e.id && e.remoteImage && e.image === e.remoteImage);
+        if (!targets.length) return;
+        this.albumCacheBusy = true;
+        const runNext = (idx) => {
+            if (this.unloaded || idx >= targets.length) {
+                this.albumCacheBusy = false;
+                return;
+            }
+            const item = targets[idx];
+            album.cacheRemoteImage(item.id, item.remoteImage).then(localPath => {
+                if (localPath && !this.unloaded) {
+                    const hit = (this.entries || []).find(e => e && e.id === item.id);
+                    if (hit) hit.image = localPath;
+                }
+                runNext(idx + 1);
+            }).catch(() => runNext(idx + 1));
+        };
+        setTimeout(() => runNext(0), 600);
     },
 
     onViewAll() {

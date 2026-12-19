@@ -21,18 +21,19 @@
     <view class="polaroid-list">
         <block wx:if="{{albumEntries.length > 0}}">
             <view wx:for="{{albumEntries}}" wx:key="id" class="polaroid-card">
-                <view class="polaroid-tape" aria-hidden="true"></view>
+                <image class="polaroid-tape" src="/pages/photo/assets/polaroid-tape.png" mode="aspectFit" aria-hidden="true"></image>
                 <view class="polaroid-sheet" data-id="{{item.id}}" bindtap="onMemoryTap" hover-class="ui-hover">
-                    <image class="polaroid-img" src="{{item.image}}" mode="aspectFill"></image>
+                    <image class="polaroid-img" src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" fade-in="{{true}}"></image>
                     <view class="polaroid-foot">
                         <text class="polaroid-date">{{item.polaroidDate}}</text>
                     </view>
                 </view>
                 <view wx:if="{{albumManaging}}" class="delete-memory" data-id="{{item.id}}" bindtap="onDeleteTap" hover-class="ui-hover">删除这张合照</view>
             </view>
+            <view wx:if="{{albumHasMore}}" class="polaroid-more" bindtap="onLoadMoreAlbum" hover-class="ui-hover">点击加载更多合照（剩余 {{albumRemaining}} 张）</view>
         </block>
         <view wx:else class="polaroid-empty">
-            <view class="polaroid-tape" aria-hidden="true"></view>
+            <image class="polaroid-tape" src="/pages/photo/assets/polaroid-tape.png" mode="aspectFit" aria-hidden="true"></image>
             <view class="polaroid-sheet is-empty" bindtap="onQuickCapture" hover-class="ui-hover">
                 <view class="polaroid-empty-box">
                     <text class="polaroid-empty-title">还没有合照记录</text>
@@ -42,8 +43,8 @@
         </view>
     </view>
 
-    <!-- 底部拍照打卡 + AR 互动双红圆按钮（严格参照设计稿 14 + 下方清晰文字标签） -->
-    <view class="photo-action-dock" style="bottom: calc(44rpx + env(safe-area-inset-bottom));">
+    <!-- 底部拍照打卡 + AR 互动双红圆按钮（左右边距与底距对齐小窝页左右按钮） -->
+    <view class="photo-action-dock" style="bottom: calc(52rpx + env(safe-area-inset-bottom));">
         <view class="photo-dock-btn" bindtap="onQuickCapture" hover-class="ui-hover">
             <view class="photo-dock-circle">
                 <image class="photo-dock-icon" src="/assets/ui-icons/ar-camera-white.png" mode="aspectFit"></image>
@@ -90,18 +91,13 @@
                 <text class="viewer-title">打卡合照</text>
                 <view class="viewer-close" catchtap="onCloseViewer">×</view>
             </view>
-            <image class="viewer-image" src="{{viewer.image}}" mode="aspectFit" show-menu-by-longpress="{{true}}"></image>
+            <image class="viewer-image" src="{{viewer.image}}" mode="aspectFit" show-menu-by-longpress="{{true}}" bindtap="onPreviewImage"></image>
             <view wx:if="{{viewer.meta}}" class="viewer-meta">{{viewer.meta}}</view>
             <view wx:if="{{viewer.note}}" class="viewer-note">{{viewer.note}}</view>
-            <view class="viewer-save {{viewerSavePending ? 'is-pending' : ''}}" catchtap="onSavePhoto">{{viewerSavePending === 'album' ? '正在保存…' : viewer.buttonText}}</view>
-            <view class="viewer-hint">{{viewer.hint}}</view>
-            <view class="viewer-other">
-                <view class="other-summary" catchtap="onOtherWays">{{viewer.otherOpen ? '▾' : '▸'}} 其他保存方式</view>
-                <view wx:if="{{viewer.otherOpen}}" class="other-body">
-                    <view class="other-note">下载到文件不会直接进入手机相册；优先使用上方保存或长按图片。</view>
-                    <view class="other-btn" catchtap="onPreviewImage">在新页面预览大图（长按可保存）</view>
-                </view>
-            </view>
+            <view class="viewer-save {{viewerSavePending ? 'is-pending' : ''}}" catchtap="onSavePhoto">{{viewerSavePending === 'album' ? '正在生成明信片…' : viewer.buttonText}}</view>
         </view>
     </view>
+
+    <!-- 离屏明信片画布：仅在点击「保存到手机相册」时绘制明信片 -->
+    <canvas type="2d" id="postcardCanvas" class="postcard-canvas"></canvas>
 </view>

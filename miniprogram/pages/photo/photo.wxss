@@ -10,6 +10,7 @@ page {
     min-height: 100vh;
     background: #faf3e6;
     padding-bottom: calc(260rpx + env(safe-area-inset-bottom));
+    overflow-x: hidden;
     box-sizing: border-box;
 }
 .photo-v2-page view, .photo-v2-page text, .photo-v2-page image { box-sizing: border-box; }
@@ -83,27 +84,62 @@ page {
 }
 .polaroid-card, .polaroid-empty {
     position: relative;
-    width: 560rpx;
-    padding-top: 14rpx;
+    width: 552rpx;
+    padding-top: 24rpx;
+    transition: transform 0.2s ease;
+}
+/* 拟真手账随手一贴效果：每张拍立得微倾、错落偏移，胶带左右交替贴附 */
+.polaroid-card:nth-child(5n+1) {
+    transform: rotate(-2.1deg) translateX(-16rpx);
+}
+.polaroid-card:nth-child(5n+2) {
+    transform: rotate(1.8deg) translateX(20rpx);
+}
+.polaroid-card:nth-child(5n+3) {
+    transform: rotate(-1.3deg) translateX(10rpx);
+}
+.polaroid-card:nth-child(5n+4) {
+    transform: rotate(2.3deg) translateX(-18rpx);
+}
+.polaroid-card:nth-child(5n+5) {
+    transform: rotate(-1.7deg) translateX(14rpx);
+}
+.polaroid-empty {
+    transform: rotate(-1.4deg) translateX(-8rpx);
 }
 .polaroid-tape {
     position: absolute;
-    top: -4rpx;
-    left: -18rpx;
-    z-index: 2;
-    width: 148rpx;
-    height: 44rpx;
-    border-radius: 4rpx;
-    background: rgba(236, 217, 192, 0.82);
-    transform: rotate(-16deg);
+    top: -12rpx;
+    left: -46rpx;
+    z-index: 3;
+    width: 214rpx;
+    height: 122rpx;
     pointer-events: none;
+}
+.polaroid-card:nth-child(5n+2) .polaroid-tape,
+.polaroid-card:nth-child(5n+4) .polaroid-tape {
+    left: auto;
+    right: -44rpx;
+    top: -10rpx;
+    transform: scaleX(-1) rotate(3deg);
+}
+.polaroid-card:nth-child(5n+3) .polaroid-tape {
+    left: -34rpx;
+    top: -16rpx;
+    transform: rotate(5deg);
+}
+.polaroid-card:nth-child(5n+5) .polaroid-tape {
+    left: -50rpx;
+    top: -8rpx;
+    transform: rotate(-4deg);
 }
 .polaroid-sheet {
     width: 100%;
     background: #ffffff;
-    border-radius: 18rpx;
+    border: 2rpx solid #e6ddd0;
+    border-radius: 16rpx;
     padding: 26rpx 26rpx 20rpx;
-    box-shadow: 0 10rpx 28rpx rgba(132, 108, 76, 0.14);
+    box-shadow: 0 8rpx 22rpx rgba(132, 108, 76, 0.12);
 }
 .polaroid-img {
     display: block;
@@ -164,21 +200,33 @@ page {
     justify-content: center;
 }
 
-/* ---------- 底部拍照打卡 + AR 互动双红圆按钮 ---------- */
+.polaroid-more {
+    margin-top: 4rpx;
+    padding: 18rpx 36rpx;
+    border-radius: 999rpx;
+    background: #f3e8d6;
+    color: #7c624a;
+    font-size: 24rpx;
+    font-weight: 500;
+}
+
+/* ---------- 底部拍照打卡 + AR 互动双红圆按钮（靠边对齐小窝左右按钮） ---------- */
 .photo-action-dock {
     position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 32rpx;
+    right: 32rpx;
     z-index: 40;
     display: flex;
     align-items: flex-start;
-    gap: 132rpx;
+    justify-content: space-between;
+    pointer-events: none;
 }
 .photo-dock-btn {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 12rpx;
+    pointer-events: auto;
 }
 .photo-dock-circle {
     width: 132rpx;
@@ -364,3 +412,12 @@ page {
 .other-summary { height: 72rpx; display: flex; align-items: center; }
 .other-note { font-size: 23rpx; line-height: 1.65; }
 .other-btn { height: 72rpx; display: flex; align-items: center; color: #6b533e; text-decoration: underline; font-size: 24rpx; }
+.postcard-canvas {
+    position: fixed;
+    left: -9999px;
+    top: -9999px;
+    width: 480px;
+    height: 720px;
+    pointer-events: none;
+    opacity: 0;
+}

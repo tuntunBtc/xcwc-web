@@ -58,6 +58,7 @@ test('OSS candidate maps dynamic nest icons and includes no packaged images', t 
         .map(name => path.relative(candidate, name).replace(/\\/g, '/'))
         .filter(name => !name.startsWith('assets/ui-icons/') && !name.startsWith('pages/travel/assets/') &&
             name !== 'pages/photo/assets/photo-hero.png' &&
+            name !== 'pages/photo/assets/polaroid-tape.png' &&
             name !== 'pages/diary/assets/bird-canned.png' &&
             name !== 'pages/diary/assets/canned-food.png')
         .sort();

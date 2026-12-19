@@ -40,7 +40,7 @@
         </view>
       </view>
       <view class="feather-btn-wrap" bindtap="onCompanionTap" hover-class="ui-hover">
-        <image class="feather-bg" src="{{sparkLit ? '/pages/travel/assets/spark-feather-done.png' : '/pages/travel/assets/spark-feather-red.png'}}" mode="scaleToFill" />
+        <image class="feather-bg" src="{{sparkLit ? '/pages/travel/assets/spark-feather-done.png' : '/pages/travel/assets/spark-feather-red.png'}}" mode="aspectFit" />
         <text class="feather-label">{{sparkLit ? '今日已陪伴 · 火花已续' : '今日陪伴 续火花'}}</text>
       </view>
       <text wx:if="{{feedback}}" class="feedback-tip">{{feedback}}</text>
@@ -51,7 +51,7 @@
         <image class="corner-icon-img" src="/pages/travel/assets/supply-bubble-white.png" mode="aspectFit" />
       </view>
       <view class="corner-icon-btn" bindtap="openDiary" hover-class="ui-hover" aria-label="小鸟的日记">
-        <image class="corner-icon-img" src="/pages/travel/assets/supply-book-white.png" mode="aspectFit" />
+        <image class="corner-icon-img corner-diary-img" src="/assets/ui-icons/menu-diary.png" mode="aspectFit" />
       </view>
     </view>
   </view>

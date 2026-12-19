@@ -4,6 +4,8 @@ const ai = require('../../utils/diary-ai');
 const photoAi = require('../../utils/photo-ai-model');
 const diaryPhotoStore = require('../../utils/diary-photo-store');
 const store = require('../../utils/store');
+let analytics = null;
+try { analytics = require('../../utils/analytics'); } catch (_) {}
 
 const generation = {
     bird_line: 'birdDiary',
@@ -100,6 +102,7 @@ async function write(page, kind, letterId) {
         if (!page.acceptMutation(day, result.data)) throw new Error('保存结果暂未确认，请重试。');
         page.unsentEntries.delete(key);
         if (kind === 'owner_text') {
+            analytics?.track?.('diary_write', { characterId: day.petId });
             page.setData({ paperEditing: false, paperDraft: '', paperVisibleHeight: 0 });
             page.syncDiaryPlans(true);
         }

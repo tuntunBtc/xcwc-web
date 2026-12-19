@@ -53,12 +53,17 @@ async function requestLogin(generation) {
     assertCurrentSession(generation);
     const code = login && login.code;
     if (!code) throw { error: 'LOGIN_CODE_MISSING' };
+    let envVersion = '';
+    try {
+        const env = typeof wx !== 'undefined' && wx.getAccountInfoSync && wx.getAccountInfoSync().miniProgram && wx.getAccountInfoSync().miniProgram.envVersion;
+        if (env === 'develop' || env === 'trial' || env === 'release') envVersion = env;
+    } catch (e) { /* 忽略无法读取运行环境的场景 */ }
     const res = await request({
         url: baseUrl() + '/auth/wx-login',
         method: 'POST',
         timeout: 10000,
         header: { 'content-type': 'application/json' },
-        data: { code: code },
+        data: envVersion ? { code: code, envVersion: envVersion } : { code: code },
     });
     assertCurrentSession(generation);
     if (res.statusCode === 429) throw { error: 'RATE_LIMITED' };

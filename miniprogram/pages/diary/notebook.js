@@ -61,23 +61,32 @@ function blocked(page) {
     return d.calendarOpen || d.folioTurn || d.paperEditing || d.paperPanel || d.sendingNote || d.readingLetterId || d.entryBusy;
 }
 function sheetWidth(page) {
+    if (page.data.bookMode) {
+        return Math.max(160, page.bookStageWidth || (page.data.paperWidth || 375) * 0.906);
+    }
     return Math.max(120, (page.data.paperWidth || 375) * 0.876); // .folio-wrap has 6.2% margins.
+}
+function sheetHeight(page) {
+    if (page.data.bookMode) {
+        return Math.max(240, page.bookStageHeight || (page.data.paperViewport || 750) * 0.68);
+    }
+    return page.data.paperHeight;
 }
 function foldAt(page, gesture, progress, settling) {
     const p = Math.min(1, Math.max(0, progress));
     const width = sheetWidth(page);
-    const height = page.data.paperHeight;
+    const height = sheetHeight(page);
     const light = Math.sin(Math.PI * p);
-    const radius = width * (0.115 + 0.04 * light);
-    const pad = height * 0.085;
+    const radius = width * (page.data.bookMode ? (0.13 + 0.045 * light) : (0.115 + 0.04 * light));
+    const pad = height * (page.data.bookMode ? 0.065 : 0.085);
     const crease = width + pad - p * (width + 2 * pad + Math.PI * radius);
     const viewport = page.data.paperViewport || 750;
     const grip = Math.max(0, Math.min(1, (gesture.y || 0) / viewport));
-    const shear = gesture.step * (0.05 + grip * 0.075) * light;
+    const shear = gesture.step * (page.data.bookMode ? (0.04 + grip * 0.06) : (0.05 + grip * 0.075)) * light;
     const ridge = gesture.step < 0 ? crease + radius : width - crease - radius;
     return { step: gesture.step, progress: p, settling, width, height, crease, radius, shear, pad, light,
-        shadow: 'left:' + (ridge - radius * 0.7).toFixed(2) + 'px;width:' + (radius * 1.4).toFixed(2) +
-            'px;opacity:' + (0.38 * light).toFixed(3) + ';transform:skewX(' + Math.atan(shear).toFixed(3) + 'rad);' };
+        shadow: 'left:' + (ridge - radius * 0.75).toFixed(2) + 'px;width:' + (radius * 1.55).toFixed(2) +
+            'px;opacity:' + ((page.data.bookMode ? 0.44 : 0.38) * light).toFixed(3) + ';transform:skewX(' + Math.atan(shear).toFixed(3) + 'rad);' };
 }
 function hapticLight(page) {
     try { page.paperWx?.vibrateShort?.({ type: 'light' }); } catch {}
@@ -130,7 +139,8 @@ function settleFold(page, gesture, turn) {
     const from = page.data.paperFold?.progress || 0;
     const to = turn ? 1 : 0;
     const start = Date.now();
-    const duration = (turn ? 260 : 160) + Math.abs(to - from) * 180;
+    const baseTurn = page.data.bookMode ? 310 : 260;
+    const duration = (turn ? baseTurn : 170) + Math.abs(to - from) * (page.data.bookMode ? 210 : 180);
     page.pendingTurn = { gesture, turn };
     if (turn) {
         playPageTurn(page);
@@ -149,9 +159,9 @@ function settleFold(page, gesture, turn) {
             page.setData({ paperFold: null }, () => page.measurePaper());
             return;
         }
-        const eased = 1 - Math.pow(1 - t, 2);
+        const eased = 1 - Math.pow(1 - t, 3);
         page.setData({ paperFold: foldAt(page, gesture, from + (to - from) * eased, true) });
-        page.paperTimer = setTimeout(draw, 20);
+        page.paperTimer = setTimeout(draw, 16);
     };
     draw();
 }
@@ -320,7 +330,10 @@ const methods = {
         const distance = touch ? (touch.clientX - g.x) * g.step : g.delta || 0;
         const speed = distance / Math.max(16, Date.now() - g.time);
         const width = sheetWidth(this);
-        const turn = !g.boundary && (distance >= width * 0.38 || (distance >= 48 && speed >= 0.45));
+        const turnRatio = this.data.bookMode ? 0.26 : 0.38;
+        const minFlick = this.data.bookMode ? 36 : 48;
+        const minSpeed = this.data.bookMode ? 0.35 : 0.45;
+        const turn = !g.boundary && (distance >= width * turnRatio || (distance >= minFlick && speed >= minSpeed));
         if (g.boundary) { this.setData({ paperFold: null }); return; }
         settleFold(this, g, turn);
     },

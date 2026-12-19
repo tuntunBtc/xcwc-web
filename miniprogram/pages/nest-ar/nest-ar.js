@@ -1,6 +1,8 @@
 'use strict';
 
 const { loadArModel, invalidateArModel } = require('./ar-models');
+let analytics = null;
+try { analytics = require('../../utils/analytics'); } catch (_) {}
 const BIRD_VIDEO_URL = 'https://assets.xinchengip.com/mini/ar-video/e94942f757195749252d542e26ca590a98f2b09847fe6bda824cbf0e356cbc12.mp4';
 
 const BIRDS = [
@@ -39,6 +41,7 @@ Page({
     },
 
     onLoad() {
+        analytics?.track?.('ar_open');
         this.visible = true;
         this.autoStartPending = true;
         this.scale = 1;
@@ -372,6 +375,7 @@ Page({
 
     photoActions() {
         if (!this.data.placed || this.capturing) return;
+        analytics?.track?.('ar_photo');
         return this.capture('album');
     },
 

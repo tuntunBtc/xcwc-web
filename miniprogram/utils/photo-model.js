@@ -121,7 +121,7 @@ function formatDate(time) {
 
 function formatDateTime(time) {
     var d = new Date(time);
-    return formatDate(time).slice(2) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return formatDate(time) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
 // H5 syncGenerate() 的按钮文案状态机；小程序用同一套判定，避免两套口径。

@@ -2,6 +2,8 @@
 
 const catalog = require('../../utils/shop-catalog');
 const collection = require('../../utils/collection-media');
+const appConfig = require('../../utils/app-config');
+const analytics = require('../../utils/analytics');
 
 const cityOrder = ['zj-hz', 'js-sz', 'zj-sx', 'zj-tz', 'ha-ly', 'ah-hs', 'js-yz', 'hangzhou', 'suzhou', 'shaoxing', 'taizhou', 'luoyang'];
 
@@ -25,18 +27,13 @@ function setTabCovered(page, covered) {
     apply(page.getTabBar(apply));
 }
 
-function isReleaseVersion() {
-    try {
-        return typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function' &&
-            wx.getAccountInfoSync()?.miniProgram?.envVersion === 'release';
-    } catch {
-        return false;
-    }
+function shopHidden() {
+    return !appConfig.isShopEnabled();
 }
 
 module.exports = {
     async warmNestShopCovers(warm) {
-        if (isReleaseVersion() || !collection.loadShopCovers) return;
+        if (shopHidden() || !collection.loadShopCovers) return;
         const products = (shelvesFor(catalog.local().products)[0]?.products || []).slice(0, 3);
         for (const product of products) {
             if (this.catalogWarmup !== warm || !this.cloudVisible || this.data.sheet ||
@@ -50,7 +47,8 @@ module.exports = {
     },
 
     openNestShop() {
-        if (isReleaseVersion() || !this.cloudVisible || this.data.sheet) return;
+        if (shopHidden() || !this.cloudVisible || this.data.sheet) return;
+        analytics.track('shop_click', { entry: 'nest' });
         if (this.data.corgiMenuOpen) this.setCorgiMenu(false);
         const session = { loading: new Set(), attempts: {}, rowOffsets: {} };
         this.nestShopSession = session;

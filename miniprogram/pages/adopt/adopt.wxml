@@ -8,6 +8,9 @@
         <view wx:if="{{osmanthusAdoption}}" class="osmanthus-preview">
             <image src="/assets/nest/osmanthus-preview.webp" mode="aspectFill" aria-label="桂花鸟"></image>
         </view>
+        <view wx:elif="{{selectedPreviewUrl}}" class="osmanthus-preview">
+            <image src="{{selectedPreviewUrl}}" mode="aspectFill" aria-label="{{birdName}}"></image>
+        </view>
         <view class="scene-title">
             <text>领养你的</text>
             <text>城市小鸟</text>
@@ -38,7 +41,32 @@
         </view>
 
         <view class="form">
-            <view class="code-section">
+            <view class="adopt-mode-tabs">
+                <view class="adopt-mode-tab {{adoptMode === 'catalog' ? 'is-active' : ''}}" data-mode="catalog" bindtap="switchAdoptMode">免码领养小鸟</view>
+                <view class="adopt-mode-tab {{adoptMode === 'code' ? 'is-active' : ''}}" data-mode="code" bindtap="switchAdoptMode">一物一码领养</view>
+            </view>
+
+            <view wx:if="{{adoptMode === 'catalog'}}" class="catalog-section">
+                <view class="code-label-row">
+                    <text class="code-label">选择一只城市小鸟</text>
+                    <text class="code-hint">无需实体编码，选好即可领养</text>
+                </view>
+                <picker
+                    mode="selector"
+                    range="{{catalogPickerLabels}}"
+                    value="{{selectedCatalogIndex}}"
+                    disabled="{{submitting || catalogLoading || !catalogBirds.length}}"
+                    bindchange="handleCatalogPickerChange"
+                >
+                    <view class="catalog-picker {{(!catalogBirds.length || catalogLoading) ? 'is-empty' : ''}}">
+                        <image wx:if="{{selectedBirdAvatar}}" class="catalog-picker-avatar" src="{{selectedBirdAvatar}}" mode="aspectFill"></image>
+                        <text class="catalog-picker-text">{{catalogLoading ? '正在加载可领养小鸟…' : (selectedBirdLabel || catalogError || '暂无可免码领养小鸟，可切换「一物一码领养」')}}</text>
+                        <text wx:if="{{catalogBirds.length && !catalogLoading}}" class="catalog-picker-arrow">▾</text>
+                    </view>
+                </picker>
+            </view>
+
+            <view wx:else class="code-section">
                 <view class="code-label-row">
                     <text class="code-label">领养码</text>
                     <text class="code-hint">可扫盒内二维码或手动编辑</text>
@@ -81,22 +109,16 @@
             </view>
             <text wx:if="{{validation}}" class="validation">{{validation}}</text>
 
-            <view wx:if="{{!takenByOther}}" class="adopt-button {{buttonDisabled || (!alreadyMine && !cloudStatus.canOperate) ? 'is-disabled' : ''}}" bindtap="handleAdopt">
+            <view wx:if="{{!takenByOther}}" class="adopt-button {{buttonDisabled || (!alreadyMine && cloudStatus && !cloudStatus.online) ? 'is-disabled' : ''}}" bindtap="handleAdopt">
                 <image class="adopt-button-art" src="/pages/adopt/assets/button.webp" mode="aspectFill"></image>
                 <text class="adopt-button-text">{{buttonText}}</text>
             </view>
             <text wx:if="{{actionNote}}" class="action-note">{{actionNote}}</text>
         </view>
-        <view class="footer" style="padding-bottom: {{bottomInset}}px;">
+        <view class="footer" style="padding-bottom: calc({{bottomInset}}px + 12rpx);">
             <view class="back-link" bindtap="handleBack">
                 <text>{{showBackLink ? '返回上一页' : '回小窝'}}</text>
             </view>
         </view>
     </view>
-</view>
-
-<view class="cloud-status cloud-adopt-status" role="status">
-    <text>{{cloudNotice}}</text>
-    <button wx:if="{{!cloudStatus.signedIn}}" size="mini" disabled="{{cloudStatus.loading || !cloudStatus.online}}" bindtap="onCloudLogin">微信登录</button>
-    <button wx:else size="mini" disabled="{{cloudStatus.busy || cloudStatus.loading || !cloudStatus.online}}" bindtap="onCloudRetry">{{cloudStatus.pending ? '确认上次操作' : '刷新'}}</button>
 </view>

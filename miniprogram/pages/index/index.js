@@ -15,6 +15,8 @@ const nestFoot = require('../../utils/nest-foot');
 const cloudUI = require('../../utils/cloud-ui');
 const werun = require('../../utils/werun');
 const travelApi = require('../../utils/travel-api');
+const appConfig = require('../../utils/app-config');
+const analytics = require('../../utils/analytics');
 let soundPrefs = null;
 try { soundPrefs = require('../../utils/sound-prefs'); } catch (_) {}
 const { presentSpark, sparkNotice } = require('./spark');
@@ -912,15 +914,19 @@ Page(cloudUI.page({
     },
 
     onShow() {
-        let hideShopEntry = false;
-        try {
-            hideShopEntry = wx.getAccountInfoSync?.()?.miniProgram?.envVersion === 'release';
-        } catch (_) {}
+        const hideShopEntry = !appConfig.isShopEnabled();
         const soundMuted = Boolean(soundPrefs?.isMuted?.());
         const showPatch = {};
         if (this.data.hideShopEntry !== hideShopEntry) showPatch.hideShopEntry = hideShopEntry;
         if (this.data.soundMuted !== soundMuted) showPatch.soundMuted = soundMuted;
         if (Object.keys(showPatch).length) this.setData(showPatch);
+        appConfig.refresh().then(() => {
+            const nextHide = !appConfig.isShopEnabled();
+            if (this.cloudVisible && this.data.hideShopEntry !== nextHide) {
+                this.setData({ hideShopEntry: nextHide });
+            }
+        });
+        analytics.track('enter_nest');
         this.diaryBadgeRefreshAt = 0;
         this.birdSleepAnchorAt = Date.now();
         this.startLiveClock();
@@ -1038,6 +1044,19 @@ Page(cloudUI.page({
         return '';
     },
 
+    resolvePetEmptyNestBg(pet) {
+        if (!this.characterBackgroundById && typeof this.readCachedBackgrounds === 'function') {
+            this.characterBackgroundById = this.readCachedBackgrounds();
+        }
+        const bgMap = this.characterBackgroundById || {};
+        const ids = pet ? [pet.characterId, pet.diaryCharacterId].filter(Boolean) : [];
+        for (const id of ids) {
+            if (bgMap[id]) return bgMap[id];
+        }
+        const anyBg = Object.values(bgMap).find(Boolean);
+        return anyBg || 'https://api.xinchengip.com/bird/v1/content/assets/64d02f24a8bbc712a3f53d1f2588119e';
+    },
+
     refresh() {
         this.scheduleNestWarmup();
         const userId = store.status().userId || '';
@@ -1126,6 +1145,7 @@ Page(cloudUI.page({
         const slot = feedback ? (feedback.art === ANGRY_ART ? 'angry' : 'happy') : stateSlot;
         this.setData({
             hasBird: s.hasBird,
+            emptyNestBgUrl: this.resolvePetEmptyNestBg(pet),
             hideGrass: isOsmanthus(code),
             useFinalNestPoster: s.hasBird && isOsmanthus(code) &&
                 (!this.brandBundle || normalArt.endsWith(OSMANTHUS_LEGACY_NORMAL)),

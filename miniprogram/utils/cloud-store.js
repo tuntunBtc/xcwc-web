@@ -74,7 +74,10 @@ function validReceipt(result, op, fromLookup, sandbox) {
         result.requestId !== op.body.requestId || !validPet(result.pet) || !validCareFields(result.pet) ||
         !dateOnly(result.pet.businessDate) || !validWallet(result.wallet)) return false;
     if (!op.petId) {
-        return result.pet.birdId === op.body.birdId && result.outcome === 'SUCCEEDED' &&
+        const matchId = op.path === '/me/pets/adopt-character'
+            ? (result.pet.characterId === op.body.characterId || result.pet.diaryCharacterId === op.body.characterId)
+            : (result.pet.birdId === op.body.birdId);
+        return matchId && result.outcome === 'SUCCEEDED' &&
             (typeof result.created === 'boolean' || (sandbox && fromLookup && !hasField(result, 'created'))) &&
             !hasField(result, 'sparkEvent');
     }
@@ -234,8 +237,14 @@ function createCloudStore(platform, config) {
                 const login = await new Promise((resolve, reject) => platform.login({ success: resolve, fail: () => reject({ error: 'LOGIN_FAILED' }) }));
                 guard(c);
                 if (!login.code) throw { error: 'LOGIN_FAILED' };
-                value = await request(phoneCode ? '/auth/wx-phone-login' : '/auth/wx-login', 'POST',
-                    phoneCode ? { code: login.code, phoneCode } : { code: login.code }, c, true);
+                let envVersion = '';
+                try {
+                    const env = platform.getAccountInfoSync && platform.getAccountInfoSync()?.miniProgram?.envVersion;
+                    if (env === 'develop' || env === 'trial' || env === 'release') envVersion = env;
+                } catch (_) {}
+                const loginBody = phoneCode ? { code: login.code, phoneCode } : { code: login.code };
+                if (envVersion) loginBody.envVersion = envVersion;
+                value = await request(phoneCode ? '/auth/wx-phone-login' : '/auth/wx-login', 'POST', loginBody, c, true);
             }
             guard(c);
             if (!value || !/^[a-f0-9]{32}$/.test(value.userId) || !/^[a-f0-9]{64}$/.test(value.token || oldToken) || !Number.isFinite(Date.parse(value.expiresAt))) throw { error: 'INVALID_RESPONSE' };
@@ -501,6 +510,8 @@ function createCloudStore(platform, config) {
             ? characterDiary(id, '/' + date + '/entries', 'POST', body, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
         characterDiaryRead: (id, date, messageId, petId) => dateOnly(date) && /^[a-f0-9]{32}$/.test(messageId)
             ? characterDiary(id, '/' + date + '/messages/' + messageId + '/read', 'POST', null, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
+        characterDiaryDraftReply: (id, date, letterId, text, petId) => dateOnly(date) && /^[a-f0-9]{32}$/.test(letterId)
+            ? characterDiary(id, '/' + date + '/letters/' + letterId + '/draft-reply', 'POST', { text }, petId) : Promise.resolve({ error: 'INVALID_INPUT' }),
         characterDiaryPlans: (id, petId) => characterDiary(id, '/plans', 'GET', null, petId),
         characterDiaryPendingPlans: (id, petId) => characterDiary(id, '/plans/pending', 'GET', null, petId),
         characterDiaryApplyPlans: (id, sourceDate, body, petId) => dateOnly(sourceDate)
@@ -511,6 +522,7 @@ function createCloudStore(platform, config) {
         getExperienceGeneration: () => epoch,
         verifyWechatSession: async () => { const r = await refresh(); return !r.error ? 'valid' : r.error === 'LOGIN_REQUIRED' ? 'expired' : 'unknown'; },
         adopt: (birdId, nickname) => transact('/me/pets/adopt', { birdId, nickname }),
+        adoptCharacter: (characterId, nickname) => transact('/me/pets/adopt-character', { characterId, nickname }),
         releasePet,
         rename: nickname => action('RENAME', { nickname: String(nickname).trim() }),
         feed: () => action('FEED'), water: () => action('WATER'), pet: () => action('PET'), clean: () => action('CLEAN'),

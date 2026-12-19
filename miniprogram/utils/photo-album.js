@@ -52,13 +52,60 @@ function sorted(rows) {
     });
 }
 
+function cacheFilePath(id) {
+    return dir() + '/cache-' + id + '.img';
+}
+
+function resolveCachedRemote(row) {
+    if (!row || !row.id || !isRemoteUrl(row.image)) return row && row.image ? row.image : '';
+    var local = cacheFilePath(row.id);
+    try {
+        fs().accessSync(local);
+        return local;
+    } catch (_) {
+        return row.image;
+    }
+}
+
+function cacheRemoteImage(id, remoteUrl) {
+    return new Promise(function (resolve) {
+        if (!id || !isRemoteUrl(remoteUrl) || !/^https:\/\/assets\.xinchengip\.com\//i.test(remoteUrl) || typeof wx.downloadFile !== 'function') {
+            resolve('');
+            return;
+        }
+        var target = cacheFilePath(id);
+        try {
+            fs().accessSync(target);
+            resolve(target);
+            return;
+        } catch (_) {}
+        ensureDir();
+        wx.downloadFile({
+            url: remoteUrl,
+            timeout: 15000,
+            success: function (res) {
+                if (res && res.statusCode === 200 && res.tempFilePath) {
+                    try {
+                        copyIntoAlbum(res.tempFilePath, target);
+                        resolve(target);
+                        return;
+                    } catch (_) {}
+                }
+                resolve('');
+            },
+            fail: function () { resolve(''); },
+        });
+    });
+}
+
 function view(row) {
     return {
         id: row.id,
         label: row.label || '在路上',
         createdAt: Number(row.createdAt) || 0,
         reward: row.reward === 1 ? 1 : 0,
-        image: row.image || '',
+        image: resolveCachedRemote(row),
+        remoteImage: isRemoteUrl(row.image) ? row.image : '',
         original: row.original || '',
         birdIds: row.birdIds || [],
         styleId: row.styleId || 'natural',
@@ -92,6 +139,7 @@ function removeFile(path) {
 
 function removeFiles(row) {
     // 原图删除失败时保留仍在相册里展示的作品，用户可以继续查看和重试。
+    if (row && row.id) removeFile(cacheFilePath(row.id));
     return removeFile(row.original) && removeFile(row.image);
 }
 
@@ -352,4 +400,5 @@ module.exports = {
     saveDraft: saveDraft,
     readDraft: readDraft,
     clearDraft: clearDraft,
+    cacheRemoteImage: cacheRemoteImage,
 };

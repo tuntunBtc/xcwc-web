@@ -3,6 +3,7 @@
 const store = require('../../utils/store');
 const werun = require('../../utils/werun');
 const travelApi = require('../../utils/travel-api');
+const analytics = require('../../utils/analytics');
 
 const STEPS_CACHE_KEY = 'xcwh_last_werun_steps';
 let supplyHandFontLoaded = false;
@@ -55,6 +56,7 @@ Page({
     },
 
     onLoad() {
+        analytics.track('step_supply');
         loadSupplyHandFont();
         const rect = typeof wx.getMenuButtonBoundingClientRect === 'function' ? wx.getMenuButtonBoundingClientRect() : null;
         if (rect && rect.height > 0) {

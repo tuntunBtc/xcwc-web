@@ -4,6 +4,7 @@ const config = require('./config');
 const localCatalog = require('./catalog');
 const { apiRoot } = require('./api-root');
 const { mediaUrl } = require('./nest-interactions');
+const appConfig = require('./app-config');
 
 const PAGE_SIZE = 100;
 const ASSET_ORIGIN = 'https://assets.xinchengip.com';
@@ -185,6 +186,27 @@ function isRemoteCover(product) {
 }
 
 function openTaobaoPurchase(product) {
+    const weidian = appConfig.weidianConfig();
+    if (weidian.appId && typeof wx !== 'undefined' && typeof wx.navigateToMiniProgram === 'function') {
+        const path = (product && typeof product.weidianPath === 'string' && product.weidianPath.trim())
+            ? product.weidianPath.trim()
+            : (weidian.path || '');
+        wx.navigateToMiniProgram({
+            appId: weidian.appId,
+            path,
+            envVersion: 'release',
+            fail: err => {
+                const msg = String(err?.errMsg || '');
+                if (msg.includes('cancel')) return;
+                copyTaobaoLink(product);
+            },
+        });
+        return true;
+    }
+    return copyTaobaoLink(product);
+}
+
+function copyTaobaoLink(product) {
     const url = typeof product?.purchaseUrl === 'string' ? product.purchaseUrl.trim() : '';
     if (!url) {
         if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
